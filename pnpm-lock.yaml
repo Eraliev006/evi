@@ -217,6 +217,14 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  apps/server:
+    dependencies:
+      '@ev/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+
+  packages/contracts: {}
+
 packages:
 
   '@esbuild/aix-ppc64@0.28.2':

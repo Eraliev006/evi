@@ -31,3 +31,5 @@ AGENTS.md
 .DS_Store
 .vscode/
 .idea/
+
+/playground/

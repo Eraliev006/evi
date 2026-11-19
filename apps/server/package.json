@@ -1,0 +1,12 @@
+{
+  "name": "@ev/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ev/contracts": "workspace:*"
+  }
+}

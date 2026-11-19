@@ -1,15 +1,10 @@
 {
   "name": "ev-harness",
-  "version": "1.0.0",
-  "description": "",
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "dev": "tsx src/main.ts"
+    "typecheck": "pnpm -r typecheck",
+    "dev": "pnpm --filter @ev/server dev"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "devEngines": {
+    "devEngines": {
     "packageManager": {
       "name": "pnpm",
       "version": "11.24.0",

@@ -1,0 +1,9 @@
+{
+  "name": "@ev/contracts",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "exports": { ".": "./src/index.ts" }
+}
