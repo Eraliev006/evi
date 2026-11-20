@@ -1,6 +1,9 @@
+import {z} from "zod";
 
-export type Message = {
-    role: "user" | "assistant" | "tool";
-    toolName?: string;
-    content: string;
-}
+export const  MessageSchema = z.object({
+    role: z.enum(["user", "assistant", "tool"]),
+    toolName: z.string().optional(),
+    content: z.string(),
+});
+
+export type Message = z.infer<typeof MessageSchema>;
