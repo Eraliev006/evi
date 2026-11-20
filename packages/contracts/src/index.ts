@@ -1,1 +1,1 @@
-export const APP_NAME = "Иви";
+export type {Message} from "./message.js";
