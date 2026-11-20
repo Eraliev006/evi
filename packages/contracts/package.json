@@ -5,5 +5,10 @@
     "typecheck": "tsc --noEmit"
   },
   "type": "module",
-  "exports": { ".": "./src/index.ts" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
 }

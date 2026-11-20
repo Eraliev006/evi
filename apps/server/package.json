@@ -7,6 +7,16 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ev/contracts": "workspace:*"
+    "@ev/contracts": "workspace:*",
+    "@nestjs/common": "^11.2.11",
+    "@nestjs/core": "^11.2.11",
+    "@nestjs/platform-express": "^11.2.11",
+    "nestjs-zod": "^5.6.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.24"
   }
 }
