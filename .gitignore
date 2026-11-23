@@ -17,19 +17,9 @@ logs/
 # Tests
 coverage/
 
-# AI
-CLAUDE.md
-CLAUDE.local.md
-AGENTS.md
-.claude/
-.cursor/
-.cursorrules
-.windsurfrules
-.github/copilot-instructions.md
-
 # OS / editors
 .DS_Store
 .vscode/
 .idea/
 
-/playground/
+playground/
