@@ -27,7 +27,7 @@ struct EviApp: App {
 
         #if os(macOS)
         Settings {
-            SettingsView(settings: store.settings)
+            SettingsWindow(settings: store.settings, connectors: appDelegate.connectors)
         }
         #endif
     }
@@ -37,6 +37,18 @@ struct EviApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = ChatStore()
     let calendar = CalendarStore()
+    let connectors: ConnectorStore = {
+        #if DEBUG
+        // `-EviDemoConnectors YES` shows sample servers from a throwaway file, never the real config.
+        if UserDefaults.standard.bool(forKey: "EviDemoConnectors") {
+            let store = ConnectorStore(fileURL: FileManager.default.temporaryDirectory.appending(path: "demo-connectors-\(UUID().uuidString).json"))
+            for entry in CatalogEntry.all where ["filesystem", "github"].contains(entry.id) { store.add(entry.template) }
+            store.add(MCPServer(name: "linear", transport: .remote(url: URL(string: "https://mcp.linear.app/sse")!, headers: [:])))
+            return store
+        }
+        #endif
+        return ConnectorStore()
+    }()
     var openWindow: OpenWindowAction?
     private var quickPanel: QuickPanelController?
     private var notch: NotchController?
@@ -80,10 +92,16 @@ extension NSApplication {
 // OpenWindowAction only lives in the SwiftUI environment; this hands it to the AppDelegate.
 private struct OpenWindowCapture: View {
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     let onCapture: (OpenWindowAction) -> Void
 
     var body: some View {
-        Color.clear.onAppear { onCapture(openWindow) }
+        Color.clear.onAppear {
+            onCapture(openWindow)
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "EviSettingsTab") != nil { openSettings() }
+            #endif
+        }
     }
 }
 #endif

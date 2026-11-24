@@ -10,7 +10,7 @@ struct ChatView: View {
             } else {
                 VStack(spacing: 0) {
                     MessageFeed(model: model)
-                    Composer(model: model)
+                    ComposerWithOptions(model: model)
                         #if os(iOS)
                         .padding(.horizontal, 12)
                         .padding(.bottom, 8)
@@ -71,7 +71,7 @@ private struct EmptyChat: View {
     private var regularLayout: some View {
         VStack(spacing: 28) {
             greeting
-            Composer(model: model)
+            ComposerWithOptions(model: model)
             chips()
         }
         .padding(.horizontal, 24)
@@ -86,7 +86,7 @@ private struct EmptyChat: View {
             greeting.padding(.horizontal, 24)
             Spacer()
             chips(scrolls: true)
-            Composer(model: model)
+            ComposerWithOptions(model: model)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
         }
@@ -454,17 +454,36 @@ private struct ActionButton: View {
     }
 }
 
-struct Composer: View {
+// The model and permission menus sit just under the field, outside it, so the field stays one clean line.
+struct ComposerWithOptions: View {
     @Bindable var model: ChatModel
-    var showsPickers = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
+            Composer(model: model)
+            HStack(spacing: 18) {
+                ModelPicker(selection: $model.model)
+                ModePicker(selection: $model.mode)
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .padding(.leading, 14)
+        }
+        .frame(maxWidth: 720)
+    }
+}
+
+// One line with the send button beside it; longer text grows the field and the button stays at the bottom.
+struct Composer: View {
+    @Bindable var model: ChatModel
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 10) {
             TextField("Ask anything", text: $model.draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.body)
-                .lineLimit(1...6)
-                .padding(.top, 6)
+                .lineLimit(1...8)
+                .padding(.vertical, 7)
                 .onKeyPress(.return, phases: .down) { press in
                     if press.modifiers.contains(.shift) {
                         model.draft.append("\n")
@@ -473,18 +492,11 @@ struct Composer: View {
                     }
                     return .handled
                 }
-            HStack(spacing: 6) {
-                if showsPickers {
-                    ModelPicker(selection: $model.model)
-                    ModePicker(selection: $model.mode)
-                }
-                Spacer()
-                SendOrStopButton(model: model)
-            }
+            SendOrStopButton(model: model)
         }
         .padding(.leading, 18)
-        .padding(.trailing, 8)
-        .padding(.vertical, 8)
+        .padding(.trailing, 7)
+        .padding(.vertical, 7)
         .background(.surface, in: .rect(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.separator))
         .frame(maxWidth: 720)
@@ -541,7 +553,7 @@ private struct ModelPicker: View {
         .menuStyle(.button)
         .buttonStyle(.borderless)
         .fixedSize()
-        .foregroundStyle(.secondary)
+        .help("Model")
     }
 }
 
@@ -549,17 +561,21 @@ private struct ModePicker: View {
     @Binding var selection: PermissionMode
 
     var body: some View {
-        Picker("Mode", selection: $selection) {
-            ForEach(PermissionMode.allCases) { mode in
-                Text(mode.rawValue).tag(mode)
+        Menu {
+            Picker("Permissions", selection: $selection) {
+                ForEach(PermissionMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
             }
+            .pickerStyle(.inline)
+        } label: {
+            Label(selection.rawValue, systemImage: "checkmark.shield")
+                .labelStyle(.titleAndIcon)
         }
-        .pickerStyle(.menu)
-        .labelsHidden()
+        .menuStyle(.button)
         .buttonStyle(.borderless)
         .fixedSize()
-        .foregroundStyle(.secondary)
-        .tint(.secondary)
+        .help("What Evi may do without asking")
     }
 }
 

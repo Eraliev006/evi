@@ -13,7 +13,7 @@ struct QuickChatView: View {
                     .frame(height: 380)
                 Divider()
             }
-            Composer(model: model, showsPickers: false)
+            Composer(model: model)
                 .padding(12)
             HStack {
                 Text("Esc to close")
