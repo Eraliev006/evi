@@ -39,6 +39,9 @@ final class AppSettings {
     var quickShortcut: QuickShortcut {
         didSet { defaults.set(quickShortcut.rawValue, forKey: Key.quickShortcut) }
     }
+    var showsNotchActivity: Bool {
+        didSet { defaults.set(showsNotchActivity, forKey: Key.showsNotchActivity) }
+    }
 
     // Runtime state, not saved: set when another app already owns the shortcut.
     var isQuickShortcutTaken = false
@@ -51,6 +54,7 @@ final class AppSettings {
         defaultModel = defaults.string(forKey: Key.defaultModel).flatMap(ModelChoice.init).flatMap { $0.isAvailable ? $0 : nil } ?? .qwen
         appearance = defaults.string(forKey: Key.appearance).flatMap(Appearance.init) ?? .system
         quickShortcut = defaults.string(forKey: Key.quickShortcut).flatMap(QuickShortcut.init) ?? .optionE
+        showsNotchActivity = defaults.object(forKey: Key.showsNotchActivity) as? Bool ?? true
     }
 
     var serverBaseURL: URL {
@@ -69,5 +73,6 @@ final class AppSettings {
         static let defaultModel = "defaultModel"
         static let appearance = "appearance"
         static let quickShortcut = "quickShortcut"
+        static let showsNotchActivity = "showsNotchActivity"
     }
 }

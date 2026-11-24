@@ -24,6 +24,9 @@ struct SettingsView: View {
                     ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                #if os(macOS)
+                Toggle("Show activity in the notch", isOn: $settings.showsNotchActivity)
+                #endif
             }
 
             #if os(macOS)

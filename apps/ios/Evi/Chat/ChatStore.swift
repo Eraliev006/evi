@@ -13,6 +13,7 @@ enum SidebarItem: Hashable {
 final class ChatStore {
     let settings: AppSettings
     private(set) var chats: [ChatModel]
+    private(set) var approvals: [Approval] = []
     var selection: SidebarItem?
 
     init(settings: AppSettings = AppSettings()) {
@@ -50,5 +51,14 @@ final class ChatStore {
         if case .chat(let id) = selection, id == chat.id {
             selection = .chat(chats[0].id)
         }
+    }
+
+    func requestApproval(_ approval: Approval) {
+        approvals.append(approval)
+    }
+
+    // The server can't ask for approvals yet (task 3.4), so a decision only closes the request for now.
+    func resolve(_ approval: Approval, with decision: Approval.Decision) {
+        approvals.removeAll { $0.id == approval.id }
     }
 }
