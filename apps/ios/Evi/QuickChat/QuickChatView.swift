@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 struct QuickChatView: View {
@@ -36,3 +37,4 @@ struct QuickChatView: View {
         }
     }
 }
+#endif
