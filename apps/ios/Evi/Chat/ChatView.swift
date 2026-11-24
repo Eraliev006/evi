@@ -17,7 +17,7 @@ struct ChatView: View {
             }
         }
         .frame(minWidth: 480, minHeight: 480)
-        .background(.background)
+        .background(.canvas)
         .navigationTitle(model.title)
     }
 }
@@ -388,7 +388,7 @@ struct Composer: View {
         .padding(.leading, 18)
         .padding(.trailing, 8)
         .padding(.vertical, 8)
-        .background(.background, in: .rect(cornerRadius: 24))
+        .background(.surface, in: .rect(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.separator))
         .frame(maxWidth: 720)
     }
