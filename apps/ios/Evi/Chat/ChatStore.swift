@@ -11,11 +11,13 @@ enum SidebarItem: Hashable {
 // Chats live in memory for now; MongoDB history comes with task 3.3.
 @Observable
 final class ChatStore {
+    let settings: AppSettings
     private(set) var chats: [ChatModel]
     var selection: SidebarItem?
 
-    init() {
-        let first = ChatModel()
+    init(settings: AppSettings = AppSettings()) {
+        self.settings = settings
+        let first = ChatModel(settings: settings)
         chats = [first]
         selection = .chat(first.id)
     }
@@ -26,10 +28,11 @@ final class ChatStore {
 
     func newChat() {
         if let empty = chats.first(where: \.isEmpty) {
+            empty.model = settings.defaultModel
             selection = .chat(empty.id)
             return
         }
-        let chat = ChatModel()
+        let chat = ChatModel(settings: settings)
         chats.insert(chat, at: 0)
         selection = .chat(chat.id)
     }
@@ -43,7 +46,7 @@ final class ChatStore {
     func delete(_ chat: ChatModel) {
         chat.stop()
         chats.removeAll { $0.id == chat.id }
-        if chats.isEmpty { chats = [ChatModel()] }
+        if chats.isEmpty { chats = [ChatModel(settings: settings)] }
         if case .chat(let id) = selection, id == chat.id {
             selection = .chat(chats[0].id)
         }

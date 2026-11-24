@@ -1,6 +1,5 @@
 #if os(macOS)
 import AppKit
-import Carbon.HIToolbox
 import SwiftUI
 
 final class QuickPanel: NSPanel {
@@ -8,21 +7,36 @@ final class QuickPanel: NSPanel {
 }
 
 final class QuickPanelController: NSObject, NSWindowDelegate {
-    static let shortcutLabel = "⌥E"
-
     private let store: ChatStore
     private let openMainWindow: () -> Void
-    private var chat = ChatModel()
+    private var chat: ChatModel
     private var panel: QuickPanel?
     private var hotKey: GlobalHotKey?
+    private var shortcutChanges: Task<Void, Never>?
 
     init(store: ChatStore, openMainWindow: @escaping () -> Void) {
         self.store = store
         self.openMainWindow = openMainWindow
+        chat = ChatModel(settings: store.settings)
         super.init()
-        hotKey = GlobalHotKey(keyCode: kVK_ANSI_E, modifiers: optionKey) { [weak self] in
+        let settings = store.settings
+        shortcutChanges = Task { [weak self] in
+            for await shortcut in Observations({ settings.quickShortcut }) {
+                self?.register(shortcut)
+            }
+        }
+    }
+
+    private func register(_ shortcut: QuickShortcut) {
+        hotKey = nil
+        guard let key = shortcut.carbonKey else {
+            store.settings.isQuickShortcutTaken = false
+            return
+        }
+        hotKey = GlobalHotKey(keyCode: key.keyCode, modifiers: key.modifiers) { [weak self] in
             self?.toggle()
         }
+        store.settings.isQuickShortcutTaken = hotKey == nil
     }
 
     func toggle() {
@@ -30,6 +44,7 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
     }
 
     func show() {
+        if chat.isEmpty { chat.model = store.settings.defaultModel }
         let panel = panel ?? makePanel()
         self.panel = panel
         position(panel)
@@ -47,7 +62,7 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
     private func openInApp() {
         hide()
         store.adopt(chat)
-        chat = ChatModel()
+        chat = ChatModel(settings: store.settings)
         panel?.contentViewController = makeContent()
         openMainWindow()
     }

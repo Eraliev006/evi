@@ -1,7 +1,7 @@
 import Foundation
 
 struct ChatClient {
-    var baseURL = URL(string: "http://localhost:8080")!
+    let baseURL: URL
 
     enum ChatError: LocalizedError {
         case serverUnavailable
@@ -10,12 +10,16 @@ struct ChatClient {
         var errorDescription: String? {
             switch self {
             case .serverUnavailable:
-                "The server isn't responding. Make sure pnpm dev and Ollama are running."
+                "The server isn't responding. Make sure pnpm dev and Ollama are running and the server address in Settings is right."
             case .badStatus(let code):
                 "The server returned error \(code)."
             }
         }
     }
+
+    private static let unreachableCodes: Set<URLError.Code> = [
+        .cannotConnectToHost, .cannotFindHost, .timedOut, .networkConnectionLost, .notConnectedToInternet,
+    ]
 
     private struct ChatRequest: Encodable {
         let messages: [Message]
@@ -33,7 +37,7 @@ struct ChatClient {
         let response: URLResponse
         do {
             (data, response) = try await URLSession.shared.data(for: request)
-        } catch let error as URLError where error.code == .cannotConnectToHost {
+        } catch let error as URLError where Self.unreachableCodes.contains(error.code) {
             throw ChatError.serverUnavailable
         }
 
@@ -41,5 +45,13 @@ struct ChatClient {
             throw ChatError.badStatus(http.statusCode)
         }
         return try JSONDecoder().decode(Message.self, from: data)
+    }
+
+    // Any HTTP answer, even a 404, means something is listening at this address.
+    func ping() async -> Bool {
+        var request = URLRequest(url: baseURL)
+        request.timeoutInterval = 3
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return (try? await URLSession.shared.data(for: request)) != nil
     }
 }

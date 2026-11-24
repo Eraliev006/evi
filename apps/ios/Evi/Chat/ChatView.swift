@@ -470,5 +470,5 @@ private struct ModePicker: View {
 }
 
 #Preview {
-    ChatView(model: ChatModel())
+    ChatView(model: ChatModel(settings: AppSettings()))
 }

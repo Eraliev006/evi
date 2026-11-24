@@ -1,0 +1,105 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section("Server") {
+                ServerURLField(settings: settings)
+            }
+
+            Section {
+                Picker("Default model", selection: $settings.defaultModel) {
+                    ForEach(ModelChoice.allCases.filter(\.isAvailable)) { Text($0.rawValue).tag($0) }
+                }
+            } header: {
+                Text("Chat")
+            } footer: {
+                Text("Claude models are coming soon.")
+            }
+
+            Section("Appearance") {
+                Picker("Theme", selection: $settings.appearance) {
+                    ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            #if os(macOS)
+            Section {
+                Picker("Quick panel", selection: $settings.quickShortcut) {
+                    ForEach(QuickShortcut.allCases) { Text($0.label).tag($0) }
+                }
+            } header: {
+                Text("Shortcut")
+            } footer: {
+                if settings.isQuickShortcutTaken {
+                    Label("Evi couldn't register this shortcut, another app probably holds it. Pick a different one.",
+                          systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+            }
+            #endif
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct ServerURLField: View {
+    let settings: AppSettings
+
+    @State private var draft = ""
+    @State private var check = ConnectionCheck()
+
+    private var draftURL: URL? { AppSettings.validURL(draft) }
+
+    var body: some View {
+        TextField("Address", text: $draft, prompt: Text(AppSettings.defaultServerURL))
+            .autocorrectionDisabled()
+            .onAppear { draft = settings.serverURL }
+            .onChange(of: draft) {
+                check.reset()
+                if let url = draftURL { settings.serverURL = url.absoluteString }
+            }
+
+        HStack {
+            statusLabel
+                .animation(.smooth(duration: 0.2), value: check.status)
+            Spacer()
+            Button("Check connection") {
+                if let url = draftURL { check.run(url) }
+            }
+            .disabled(draftURL == nil || check.status == .checking)
+        }
+    }
+
+    @ViewBuilder
+    private var statusLabel: some View {
+        if draftURL == nil {
+            Label("Enter a full address, like \(AppSettings.defaultServerURL)", systemImage: "exclamationmark.circle")
+                .foregroundStyle(.secondary)
+        } else {
+            switch check.status {
+            case .idle:
+                EmptyView()
+            case .checking:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Checking…")
+                }
+                .foregroundStyle(.secondary)
+            case .connected:
+                Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            case .unreachable:
+                Label("Can't reach the server", systemImage: "xmark.circle.fill").foregroundStyle(.red)
+            }
+        }
+    }
+}
+
+#Preview {
+    SettingsView(settings: AppSettings())
+}

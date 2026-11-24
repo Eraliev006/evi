@@ -24,11 +24,16 @@ final class ChatModel: Identifiable {
     private(set) var isThinking = false
     private(set) var errorText: String?
     var draft = ""
-    var model: ModelChoice = .qwen
+    var model: ModelChoice
     var mode: PermissionMode = .ask
 
-    private let client = ChatClient()
+    private let settings: AppSettings
     private var request: Task<Void, Never>?
+
+    init(settings: AppSettings) {
+        self.settings = settings
+        model = settings.defaultModel
+    }
 
     var title: String {
         guard let first = messages.first(where: { $0.role == .user }) else { return "New chat" }
@@ -86,6 +91,7 @@ final class ChatModel: Identifiable {
         errorText = nil
         isThinking = true
         let history = messages
+        let client = ChatClient(baseURL: settings.serverBaseURL)
         request = Task {
             do {
                 let reply = try await client.send(history)
