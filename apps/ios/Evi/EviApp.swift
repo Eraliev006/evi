@@ -5,13 +5,15 @@ struct EviApp: App {
     #if os(macOS)
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private var store: ChatStore { appDelegate.store }
+    private var calendar: CalendarStore { appDelegate.calendar }
     #else
     @State private var store = ChatStore()
+    @State private var calendar = CalendarStore()
     #endif
 
     var body: some Scene {
         WindowGroup("Evi", id: "main") {
-            RootView(store: store)
+            RootView(store: store, calendar: calendar)
                 #if os(macOS)
                 .background(OpenWindowCapture { appDelegate.openWindow = $0 })
                 #endif
@@ -34,6 +36,7 @@ struct EviApp: App {
 #if os(macOS)
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = ChatStore()
+    let calendar = CalendarStore()
     var openWindow: OpenWindowAction?
     private var quickPanel: QuickPanelController?
     private var notch: NotchController?

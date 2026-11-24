@@ -22,7 +22,7 @@ final class ChatModel: Identifiable {
     let id = UUID()
     private(set) var messages: [Message] = []
     private(set) var isThinking = false
-    private(set) var errorText: String?
+    private(set) var failure: ChatFailure?
     var draft = ""
     var model: ModelChoice
     var mode: PermissionMode = .ask
@@ -35,13 +35,15 @@ final class ChatModel: Identifiable {
         model = settings.defaultModel
     }
 
+    var errorText: String? { failure?.title }
+
     var title: String {
         guard let first = messages.first(where: { $0.role == .user }) else { return "New chat" }
         return String(first.content.prefix(40))
     }
 
     var isEmpty: Bool {
-        messages.isEmpty && !isThinking && errorText == nil
+        messages.isEmpty && !isThinking && failure == nil
     }
 
     var canSend: Bool {
@@ -88,7 +90,7 @@ final class ChatModel: Identifiable {
     }
 
     private func requestReply() {
-        errorText = nil
+        failure = nil
         isThinking = true
         let history = messages
         let client = ChatClient(baseURL: settings.serverBaseURL)
@@ -100,10 +102,43 @@ final class ChatModel: Identifiable {
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
-                errorText = error.localizedDescription
+                failure = ChatFailure(error)
             }
             // A cancelled request must not reset the state of the one that replaced it.
             if !Task.isCancelled { isThinking = false }
+        }
+    }
+}
+
+#if DEBUG
+extension ChatModel {
+    static func demo(settings: AppSettings) -> ChatModel {
+        let chat = ChatModel(settings: settings)
+        chat.messages = [
+            Message(role: .user, content: "Hi! How do I undo the last git commit but keep the changes?"),
+            Message(role: .assistant, content: "Run `git reset --soft HEAD~1`. The commit goes away and your changes stay staged, so you can fix them and commit again."),
+            Message(role: .user, content: "And if I already pushed it?"),
+        ]
+        chat.failure = ChatFailure(ChatClient.ChatError.serverUnavailable)
+        return chat
+    }
+}
+#endif
+
+struct ChatFailure: Equatable {
+    let title: String
+    let detail: String?
+    let isServerSetup: Bool
+
+    init(_ error: Error) {
+        if let error = error as? ChatClient.ChatError {
+            title = error.errorDescription ?? "Something went wrong"
+            detail = error.recoverySuggestion
+            if case .serverUnavailable = error { isServerSetup = true } else { isServerSetup = false }
+        } else {
+            title = "Something went wrong"
+            detail = error.localizedDescription
+            isServerSetup = false
         }
     }
 }

@@ -5,8 +5,12 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Server") {
+            Section {
                 ServerURLField(settings: settings)
+            } header: {
+                Text("Server")
+            } footer: {
+                ServerHint(port: settings.serverBaseURL.port ?? 8080)
             }
 
             Section {
@@ -46,8 +50,25 @@ struct SettingsView: View {
             #endif
         }
         .formStyle(.grouped)
+        #if os(macOS)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
+        #endif
+    }
+}
+
+private struct ServerHint: View {
+    let port: Int
+
+    var body: some View {
+        #if os(macOS)
+        if let address = LocalNetwork.address {
+            Text("On your iPhone, use **http://\(address):\(port)**. Both devices need the same Wi-Fi.")
+                .textSelection(.enabled)
+        }
+        #else
+        Text("Your Mac's address on the same Wi-Fi. Evi Settings on the Mac shows it.")
+        #endif
     }
 }
 
@@ -62,6 +83,10 @@ private struct ServerURLField: View {
     var body: some View {
         TextField("Address", text: $draft, prompt: Text(AppSettings.defaultServerURL))
             .autocorrectionDisabled()
+            #if os(iOS)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            #endif
             .onAppear { draft = settings.serverURL }
             .onChange(of: draft) {
                 check.reset()

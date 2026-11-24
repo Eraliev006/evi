@@ -11,14 +11,24 @@ struct ChatView: View {
                 VStack(spacing: 0) {
                     MessageFeed(model: model)
                     Composer(model: model)
+                        #if os(iOS)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 8)
+                        #else
                         .padding(.horizontal, 24)
                         .padding(.bottom, 16)
+                        #endif
                 }
             }
         }
+        #if os(macOS)
         .frame(minWidth: 480, minHeight: 480)
+        #endif
         .background(.canvas)
         .navigationTitle(model.title)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 }
 
@@ -31,39 +41,77 @@ private struct EmptyChat: View {
         "Help me debug a NestJS error",
     ]
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     var body: some View {
+        if sizeClass == .compact {
+            phoneLayout
+        } else {
+            regularLayout
+        }
+    }
+
+    private var greeting: some View {
+        VStack(spacing: 8) {
+            Text("What are we building today?")
+                .font(.largeTitle.weight(.semibold))
+            Text("Ask a question or hand Evi a task. It runs on your Mac.")
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    private func chips(scrolls: Bool = false) -> some View {
+        SuggestionChips(suggestions: suggestions, scrolls: scrolls) { suggestion in
+            model.draft = suggestion
+            model.submit()
+        }
+    }
+
+    private var regularLayout: some View {
         VStack(spacing: 28) {
-            VStack(spacing: 8) {
-                Text("What are we building today?")
-                    .font(.largeTitle.weight(.semibold))
-                Text("Ask a question or hand Evi a task. It runs right here on your Mac.")
-                    .foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.center)
-
+            greeting
             Composer(model: model)
-
-            SuggestionChips(suggestions: suggestions) { suggestion in
-                model.draft = suggestion
-                model.submit()
-            }
+            chips()
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 60)
     }
+
+    // On a phone the composer sits at the bottom, next to the keyboard.
+    private var phoneLayout: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            greeting.padding(.horizontal, 24)
+            Spacer()
+            chips(scrolls: true)
+            Composer(model: model)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+        }
+    }
 }
 
 private struct SuggestionChips: View {
     let suggestions: [String]
+    var scrolls = false
     let onPick: (String) -> Void
 
     var body: some View {
-        ViewThatFits {
-            HStack(spacing: 8) { chips }
-            VStack(spacing: 8) { chips }
+        if scrolls {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) { chips }
+                    .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+        } else {
+            ViewThatFits {
+                HStack(spacing: 8) { chips }
+                VStack(spacing: 8) { chips }
+            }
+            .frame(maxWidth: 720)
         }
-        .frame(maxWidth: 720)
     }
 
     private var chips: some View {
@@ -137,14 +185,9 @@ struct MessageFeed: View {
                 if model.isThinking {
                     ThinkingIndicator().transition(.opacity)
                 }
-                if let errorText = model.errorText {
-                    HStack(spacing: 12) {
-                        Label(errorText, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.secondary)
-                        Button("Retry", action: model.regenerate)
-                            .buttonStyle(.borderless)
-                    }
-                    .transition(.opacity)
+                if let failure = model.failure {
+                    FailureCard(failure: failure, onRetry: model.regenerate)
+                        .transition(appear)
                 }
             }
             .animation(.smooth(duration: 0.3), value: model.messages)
@@ -154,6 +197,51 @@ struct MessageFeed: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 28)
         }
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+private struct FailureCard: View {
+    let failure: ChatFailure
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(failure.title)
+                        .fontWeight(.medium)
+                    if let detail = failure.detail {
+                        Text(detail)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                Button(action: onRetry) {
+                    Label("Try again", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.invertedCapsule)
+                .keyboardShortcut("r", modifiers: .command)
+                .help("Try again (⌘R)")
+                #if os(macOS)
+                if failure.isServerSetup {
+                    SettingsLink { Text("Settings") }
+                        .buttonStyle(.bordered)
+                }
+                #endif
+            }
+            .buttonBorderShape(.capsule)
+            .padding(.leading, 26)
+        }
+        .padding(16)
+        .frame(maxWidth: 560, alignment: .leading)
+        .background(.surface, in: .rect(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.separator))
     }
 }
 
@@ -205,7 +293,7 @@ private struct MessageRow: View {
         #if os(macOS)
         editText == nil && (isHovering || isLastReply)
         #else
-        editText == nil
+        editText == nil && isLastReply
         #endif
     }
 
@@ -230,6 +318,17 @@ private struct MessageRow: View {
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
         .contentShape(.rect)
         .onHover(perform: updateHover)
+        #if os(iOS)
+        .contextMenu {
+            Button("Copy", systemImage: "square.on.square") { Clipboard.copy(message.content) }
+            if isUser {
+                Button("Edit", systemImage: "pencil") { editText = message.content }
+            }
+            if canRegenerate {
+                Button("Regenerate", systemImage: "arrow.clockwise", action: onRegenerate)
+            }
+        }
+        #endif
     }
 
     // Hiding a beat later lets the pointer travel from the text to the buttons without them vanishing.
@@ -302,9 +401,7 @@ private struct InlineEditor: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
                 Button("Send", action: onSend)
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(.primary)
+                    .buttonStyle(.invertedCapsule)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .controlSize(.small)
@@ -401,11 +498,9 @@ private struct SendOrStopButton: View {
         if model.isThinking {
             Button(action: model.stop) {
                 Image(systemName: "stop.fill")
-                    .frame(width: 28, height: 28)
+                    .frame(width: 32, height: 32)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.circle)
-            .tint(.primary)
+            .buttonStyle(.invertedCircle)
             .keyboardShortcut(.cancelAction)
             .help("Stop (Esc)")
             .accessibilityLabel("Stop")
@@ -413,11 +508,9 @@ private struct SendOrStopButton: View {
             Button(action: model.submit) {
                 Image(systemName: "arrow.up")
                     .fontWeight(.semibold)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 32, height: 32)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.circle)
-            .tint(.primary)
+            .buttonStyle(.invertedCircle)
             .disabled(!model.canSend)
             .help("Send (Return)")
             .accessibilityLabel("Send")
@@ -466,6 +559,7 @@ private struct ModePicker: View {
         .buttonStyle(.borderless)
         .fixedSize()
         .foregroundStyle(.secondary)
+        .tint(.secondary)
     }
 }
 

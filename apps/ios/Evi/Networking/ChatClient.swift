@@ -5,20 +5,28 @@ struct ChatClient {
 
     enum ChatError: LocalizedError {
         case serverUnavailable
+        case timedOut
         case badStatus(Int)
 
         var errorDescription: String? {
             switch self {
-            case .serverUnavailable:
-                "The server isn't responding. Make sure pnpm dev and Ollama are running and the server address in Settings is right."
-            case .badStatus(let code):
-                "The server returned error \(code)."
+            case .serverUnavailable: "Can't reach the server"
+            case .timedOut: "Evi took too long to answer"
+            case .badStatus(let code): "The server returned error \(code)"
+            }
+        }
+
+        var recoverySuggestion: String? {
+            switch self {
+            case .serverUnavailable: "Start it with pnpm dev, make sure Ollama is running and the address in Settings is right."
+            case .timedOut: "The model may still be loading. Try again in a moment."
+            case .badStatus: "Something broke on the server side. Its terminal log will say what."
             }
         }
     }
 
     private static let unreachableCodes: Set<URLError.Code> = [
-        .cannotConnectToHost, .cannotFindHost, .timedOut, .networkConnectionLost, .notConnectedToInternet,
+        .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .notConnectedToInternet,
     ]
 
     private struct ChatRequest: Encodable {
@@ -39,6 +47,8 @@ struct ChatClient {
             (data, response) = try await URLSession.shared.data(for: request)
         } catch let error as URLError where Self.unreachableCodes.contains(error.code) {
             throw ChatError.serverUnavailable
+        } catch let error as URLError where error.code == .timedOut {
+            throw ChatError.timedOut
         }
 
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {

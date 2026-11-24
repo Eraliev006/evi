@@ -2,21 +2,25 @@ import SwiftUI
 
 struct RootView: View {
     let store: ChatStore
+    let calendar: CalendarStore
 
     var body: some View {
         NavigationSplitView {
             Sidebar(store: store)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
         } detail: {
-            Detail(store: store)
+            Detail(store: store, calendar: calendar)
         }
+        #if os(macOS)
         .frame(minWidth: 760, minHeight: 520)
+        #endif
     }
 }
 
 private struct Sidebar: View {
     @Bindable var store: ChatStore
     @State private var query = ""
+    @State private var isShowingSettings = false
     @FocusState private var isSearchFocused: Bool
 
     private var visibleChats: [ChatModel] {
@@ -28,7 +32,7 @@ private struct Sidebar: View {
             if query.isEmpty {
                 Section {
                     Label("Agents", systemImage: "person.2").tag(SidebarItem.agents)
-                    Label("Schedule", systemImage: "clock").tag(SidebarItem.schedule)
+                    Label("Calendar", systemImage: "calendar").tag(SidebarItem.calendar)
                     Label("Knowledge", systemImage: "books.vertical").tag(SidebarItem.knowledge)
                 }
             }
@@ -53,25 +57,44 @@ private struct Sidebar: View {
                 .hidden()
         }
         .toolbar {
+            #if os(iOS)
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
+            }
+            #endif
             ToolbarItem {
                 Button("New chat", systemImage: "square.and.pencil", action: store.newChat)
                     .help("New chat (⌘N)")
             }
         }
+        #if os(iOS)
+        .sheet(isPresented: $isShowingSettings) {
+            NavigationStack {
+                SettingsView(settings: store.settings)
+                    .navigationTitle("Settings")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { isShowingSettings = false }
+                        }
+                    }
+            }
+        }
+        #endif
     }
 }
 
 private struct Detail: View {
     let store: ChatStore
+    let calendar: CalendarStore
 
     var body: some View {
         switch store.selection {
         case .agents:
             ComingSoon(title: "Agents", systemImage: "person.2",
                        text: "Build your own agents with their own instructions, tools and model.")
-        case .schedule:
-            ComingSoon(title: "Schedule", systemImage: "clock",
-                       text: "Run agents on a schedule, like a morning digest.")
+        case .calendar:
+            CalendarView(store: calendar)
         case .knowledge:
             ComingSoon(title: "Knowledge", systemImage: "books.vertical",
                        text: "Notes, articles and screenshots Evi can search and cite.")
@@ -113,5 +136,5 @@ struct ChatCommands: Commands {
 }
 
 #Preview {
-    RootView(store: ChatStore())
+    RootView(store: ChatStore(), calendar: CalendarStore())
 }

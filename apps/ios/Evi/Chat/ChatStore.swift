@@ -3,7 +3,7 @@ import Observation
 
 enum SidebarItem: Hashable {
     case agents
-    case schedule
+    case calendar
     case knowledge
     case chat(UUID)
 }
@@ -21,6 +21,16 @@ final class ChatStore {
         let first = ChatModel(settings: settings)
         chats = [first]
         selection = .chat(first.id)
+        #if DEBUG
+        // Launch with `-EviDemoChat YES` for a ready conversation with a failed reply: screenshots, layout checks.
+        if UserDefaults.standard.bool(forKey: "EviDemoChat") {
+            let demo = ChatModel.demo(settings: settings)
+            chats = [demo]
+            selection = .chat(demo.id)
+        }
+        // `-EviSection calendar` opens straight on the calendar.
+        if UserDefaults.standard.string(forKey: "EviSection") == "calendar" { selection = .calendar }
+        #endif
     }
 
     func chat(id: UUID) -> ChatModel? {
