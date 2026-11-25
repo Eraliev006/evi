@@ -4,6 +4,7 @@ import Observation
 enum SidebarItem: Hashable {
     case agents
     case calendar
+    case connectors
     case knowledge
     case chat(UUID)
 }
@@ -28,8 +29,12 @@ final class ChatStore {
             chats = [demo]
             selection = .chat(demo.id)
         }
-        // `-EviSection calendar` opens straight on the calendar.
-        if UserDefaults.standard.string(forKey: "EviSection") == "calendar" { selection = .calendar }
+        // `-EviSection calendar` or `-EviSection connectors` opens straight on that section.
+        switch UserDefaults.standard.string(forKey: "EviSection") {
+        case "calendar": selection = .calendar
+        case "connectors": selection = .connectors
+        default: break
+        }
         #endif
     }
 

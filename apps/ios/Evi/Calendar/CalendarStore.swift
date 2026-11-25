@@ -87,9 +87,9 @@ final class CalendarStore {
             return
         }
         let predicate = store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
-        events = store.events(matching: predicate).map(CalendarEvent.init)
+        events = store.events(matching: predicate).map { CalendarEvent($0) }
         let calendars = store.calendars(for: .event)
-        writableCalendars = calendars.filter(\.allowsContentModifications).map(CalendarInfo.init)
+        writableCalendars = calendars.filter(\.allowsContentModifications).map { CalendarInfo($0) }
         accountNames = Array(Set(calendars.compactMap { $0.source?.title })).sorted()
     }
 

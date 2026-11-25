@@ -14,7 +14,8 @@ struct ConnectorsView: View {
                         ServerRow(server: server).tag(server.id)
                     }
                 }
-                .listStyle(.sidebar)
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
                 .overlay {
                     if store.servers.isEmpty {
                         Text("No servers yet")
@@ -52,7 +53,7 @@ struct ConnectorsView: View {
                 }
                 .padding(8)
             }
-            .frame(width: 230)
+            .frame(width: 200)
 
             Divider()
 
@@ -64,9 +65,10 @@ struct ConnectorsView: View {
                     NoSelection(isEmpty: store.servers.isEmpty) { sheet = $0 }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 760, height: 520)
+        .background(.canvas)
+        .navigationTitle("Connectors")
         .sheet(item: $sheet) { mode in
             AddServerSheet(store: store, mode: mode) { selection = $0.id }
         }

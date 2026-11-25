@@ -3,13 +3,15 @@ import SwiftUI
 struct RootView: View {
     let store: ChatStore
     let calendar: CalendarStore
+    let connectors: ConnectorStore
+    @State private var columns = NavigationSplitViewVisibility.all
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             Sidebar(store: store)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
         } detail: {
-            Detail(store: store, calendar: calendar)
+            Detail(store: store, calendar: calendar, connectors: connectors)
         }
         #if os(macOS)
         .frame(minWidth: 760, minHeight: 520)
@@ -33,6 +35,9 @@ private struct Sidebar: View {
                 Section {
                     Label("Agents", systemImage: "person.2").tag(SidebarItem.agents)
                     Label("Calendar", systemImage: "calendar").tag(SidebarItem.calendar)
+                    #if os(macOS)
+                    Label("Connectors", systemImage: "puzzlepiece.extension").tag(SidebarItem.connectors)
+                    #endif
                     Label("Knowledge", systemImage: "books.vertical").tag(SidebarItem.knowledge)
                 }
             }
@@ -87,6 +92,7 @@ private struct Sidebar: View {
 private struct Detail: View {
     let store: ChatStore
     let calendar: CalendarStore
+    let connectors: ConnectorStore
 
     var body: some View {
         switch store.selection {
@@ -95,6 +101,8 @@ private struct Detail: View {
                        text: "Build your own agents with their own instructions, tools and model.")
         case .calendar:
             CalendarView(store: calendar)
+        case .connectors:
+            ConnectorsView(store: connectors)
         case .knowledge:
             ComingSoon(title: "Knowledge", systemImage: "books.vertical",
                        text: "Notes, articles and screenshots Evi can search and cite.")
@@ -136,5 +144,5 @@ struct ChatCommands: Commands {
 }
 
 #Preview {
-    RootView(store: ChatStore(), calendar: CalendarStore())
+    RootView(store: ChatStore(), calendar: CalendarStore(), connectors: ConnectorStore())
 }
