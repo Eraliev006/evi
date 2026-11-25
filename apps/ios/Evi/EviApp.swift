@@ -6,19 +6,26 @@ struct EviApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private var store: ChatStore { appDelegate.store }
     private var calendar: CalendarStore { appDelegate.calendar }
+    private var connectors: ConnectorStore { appDelegate.connectors }
     #else
     @State private var store = ChatStore()
     @State private var calendar = CalendarStore()
+    @State private var connectors = ConnectorStore()
     #endif
 
     var body: some Scene {
         WindowGroup("Evi", id: "main") {
-            RootView(store: store, calendar: calendar)
+            RootView(store: store, calendar: calendar, connectors: connectors)
                 #if os(macOS)
                 .background(OpenWindowCapture { appDelegate.openWindow = $0 })
                 #endif
                 #if os(iOS)
-                .preferredColorScheme(store.settings.appearance.colorScheme)
+                // Set on the window, not with preferredColorScheme, so sheets and menus follow too.
+                .onChange(of: store.settings.appearance, initial: true) { _, appearance in
+                    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                        scene.windows.forEach { $0.overrideUserInterfaceStyle = appearance.interfaceStyle }
+                    }
+                }
                 #endif
         }
         .commands {
@@ -27,7 +34,7 @@ struct EviApp: App {
 
         #if os(macOS)
         Settings {
-            SettingsWindow(settings: store.settings, connectors: appDelegate.connectors)
+            SettingsView(settings: store.settings)
         }
         #endif
     }
@@ -99,7 +106,8 @@ private struct OpenWindowCapture: View {
         Color.clear.onAppear {
             onCapture(openWindow)
             #if DEBUG
-            if UserDefaults.standard.string(forKey: "EviSettingsTab") != nil { openSettings() }
+            // `-EviOpenSettings YES` opens the Settings window on launch, for screenshots.
+            if UserDefaults.standard.bool(forKey: "EviOpenSettings") { openSettings() }
             #endif
         }
     }
@@ -107,13 +115,15 @@ private struct OpenWindowCapture: View {
 #endif
 
 extension Appearance {
-    var colorScheme: ColorScheme? {
+    #if os(iOS)
+    var interfaceStyle: UIUserInterfaceStyle {
         switch self {
-        case .system: nil
+        case .system: .unspecified
         case .light: .light
         case .dark: .dark
         }
     }
+    #endif
 
     #if os(macOS)
     var nsAppearance: NSAppearance? {

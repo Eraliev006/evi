@@ -51,41 +51,46 @@ private struct EmptyChat: View {
         }
     }
 
-    private var greeting: some View {
+    private func greeting(title: Font) -> some View {
         VStack(spacing: 8) {
             Text("What are we building today?")
-                .font(.largeTitle.weight(.semibold))
-            Text("Ask a question or hand Evi a task. It runs on your Mac.")
+                .font(title.weight(.semibold))
+            Text("Ask a question or hand Evi a task.")
                 .foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
     }
 
-    private func chips(scrolls: Bool = false) -> some View {
-        SuggestionChips(suggestions: suggestions, scrolls: scrolls) { suggestion in
-            model.draft = suggestion
-            model.submit()
-        }
+    private func pick(_ suggestion: String) {
+        model.draft = suggestion
+        model.submit()
     }
 
     private var regularLayout: some View {
         VStack(spacing: 28) {
-            greeting
+            greeting(title: .largeTitle)
             ComposerWithOptions(model: model)
-            chips()
+            SuggestionChips(suggestions: suggestions, onPick: pick)
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 60)
     }
 
-    // On a phone the composer sits at the bottom, next to the keyboard.
+    // On a phone the composer sits at the bottom, next to the keyboard, with full-width suggestions above it.
     private var phoneLayout: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 0) {
             Spacer()
-            greeting.padding(.horizontal, 24)
+            greeting(title: .title2)
+                .padding(.horizontal, 24)
             Spacer()
-            chips(scrolls: true)
+            VStack(spacing: 8) {
+                ForEach(suggestions, id: \.self) { suggestion in
+                    SuggestionRow(text: suggestion) { pick(suggestion) }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
             ComposerWithOptions(model: model)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
@@ -95,23 +100,14 @@ private struct EmptyChat: View {
 
 private struct SuggestionChips: View {
     let suggestions: [String]
-    var scrolls = false
     let onPick: (String) -> Void
 
     var body: some View {
-        if scrolls {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) { chips }
-                    .padding(.horizontal, 16)
-            }
-            .scrollIndicators(.hidden)
-        } else {
-            ViewThatFits {
-                HStack(spacing: 8) { chips }
-                VStack(spacing: 8) { chips }
-            }
-            .frame(maxWidth: 720)
+        ViewThatFits {
+            HStack(spacing: 8) { chips }
+            VStack(spacing: 8) { chips }
         }
+        .frame(maxWidth: 720)
     }
 
     private var chips: some View {
@@ -125,6 +121,32 @@ private struct SuggestionChips: View {
                 .overlay(Capsule().strokeBorder(.separator))
                 .contentShape(Capsule())
         }
+    }
+}
+
+private struct SuggestionRow: View {
+    let text: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(text)
+                    .font(.callout)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .background(.surface, in: .rect(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator))
+            .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
     }
 }
 
