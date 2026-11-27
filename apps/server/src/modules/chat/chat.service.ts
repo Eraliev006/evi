@@ -1,10 +1,44 @@
-import {Injectable} from "@nestjs/common";
+import {BadRequestException, Injectable, ServiceUnavailableException} from "@nestjs/common";
 import type {Message} from "@ev/contracts";
 import {chat} from "../../agent/providers/ollama.js";
+import { ModelService } from "../model/model.service.js";
+import { config } from "../../config.js";
+import { OllamaError } from "../../agent/providers/ollama.errors.js";
 
 @Injectable()
 export class ChatService {
-    async reply(messages: Message[]): Promise<Message> {
-        return await chat(messages);
+    constructor(private readonly modelService: ModelService) {}
+
+    async reply(messages: Message[], model: string | undefined): Promise<Message> {
+        const finalModel = model ?? config.ollamaModel;
+        const response = await this.modelService.getModels();
+
+        if (response.models.some(n => n.id === finalModel)) {
+            try {
+                return await chat(messages, finalModel);
+            } catch (error) {
+                if (error instanceof OllamaError) {
+                    if (error.status === 404) throw this.unknownModel(finalModel);
+                    throw new ServiceUnavailableException(error.message);
+                }
+                throw error;
+            }
+        }
+        else {
+            if (model !== undefined) {
+                throw this.unknownModel(model);
+            }
+            throw new ServiceUnavailableException(
+                `Модель по умолчанию ${finalModel} не установлена. Поставь её: ollama pull ${finalModel}`
+            );
+        }
     }
-}   
+
+    private unknownModel(model: string): BadRequestException {
+        return new BadRequestException({
+            statusCode: 400,
+            message: "Validation failed",
+            errors: [{path: ["model"], message: `Модели ${model} нет на сервере`}],
+        });
+    }
+}

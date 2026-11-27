@@ -9,6 +9,6 @@ export class ChatController {
 
     @Post()
     async create(@Body() body: ChatRequestDto): Promise<Message> {
-        return this.chatService.reply(body.messages);
+        return this.chatService.reply(body.messages, body.model);
     }
 }

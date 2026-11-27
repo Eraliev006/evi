@@ -1,5 +1,6 @@
-import {config} from '../../config.js';
-import type {Message} from '@ev/contracts';
+import { config } from '../../config.js';
+import { type Message, type Model, type Capability, CapabilitySchema } from '@ev/contracts';
+import { OllamaError } from './ollama.errors.js';
 
 type OllamaChatResponse = {
     message: {
@@ -8,10 +9,22 @@ type OllamaChatResponse = {
     };
 };
 
-export async function chat(messages: Message[]): Promise<Message> {
+type OllamaModelResponse = {
+    models:
+    {
+        name: string,
+        model: string,
+        details: {
+            context_length: number
+        },
+        capabilities: string[]
+    }[]
+};
+
+export async function chat(messages: Message[], model?: string): Promise<Message> {
     let response: Response;
     const requestBody = {
-        model: config.ollamaModel,
+        model: model,
         messages: messages.map(msg => ({
             role: msg.role,
             content: msg.content,
@@ -30,11 +43,11 @@ export async function chat(messages: Message[]): Promise<Message> {
         });
     }
     catch (error) {
-        throw new Error(`Не удалось подключиться к Ollama по адресу ${config.ollamaUrl}. Она запущена?`, { cause: error });
+        throw new OllamaError(`Не удалось подключиться к Ollama по адресу ${config.ollamaUrl}. Она запущена?`, undefined, { cause: error });
     }
     if (!response.ok) {
         const body = await response.text();
-        throw new Error(`Ollama ответила ${response.status}: ${body}`);
+        throw new OllamaError(`Ollama ответила ${response.status}: ${body}`, response.status);
     }
     const data: OllamaChatResponse = await response.json();
 
@@ -42,4 +55,33 @@ export async function chat(messages: Message[]): Promise<Message> {
         role: 'assistant',
         content: data.message.content
     };
+}
+
+function isCapability(arg: string): arg is Capability {
+    return CapabilitySchema.safeParse(arg).success
+}
+
+export async function getModels(): Promise<Model[]> {
+    let response: Response;
+    try {
+        response = await fetch(`${config.ollamaUrl}/api/tags`)
+    } catch (error) {
+        throw new OllamaError(`Не удалось подключиться к Ollama по адресу ${config.ollamaUrl}`, undefined, { cause: error })
+    }
+    if (!response.ok) {
+        const body = await response.text();
+        throw new OllamaError(`Ollama ответила ${response.status}: ${body}`, response.status);
+    }
+
+
+    const result: OllamaModelResponse = await response.json()
+
+    return result["models"].map(m =>
+    ({
+        id: m.model,
+        name: m.name,
+        capabilities: m.capabilities.filter(isCapability),
+        contextLength: m.details.context_length
+    })
+    )
 }
