@@ -92,6 +92,20 @@ final class NotchController: NSObject, NSWindowDelegate {
                 self?.updateGeometry()
             }
         })
+        let frontChanges: [Notification.Name] = [
+            NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
+            NSWindow.didBecomeKeyNotification, NSWindow.didMiniaturizeNotification,
+            NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification,
+        ]
+        for name in frontChanges {
+            observers.append(Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: name) {
+                    // willClose fires while the window is still visible.
+                    await Task.yield()
+                    self?.refreshAppInFront()
+                }
+            })
+        }
 
         // Global monitors only see other apps' events, so a light poll covers the time Evi itself is in front.
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
@@ -108,6 +122,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "EviNotchDemo") { runDemo() }
         #endif
+        refreshAppInFront()
     }
 
     // MARK: - State
@@ -128,12 +143,21 @@ final class NotchController: NSObject, NSWindowDelegate {
         state = next
     }
 
-    private func isOnScreen(_ id: UUID) -> Bool {
-        store.selection == .chat(id) && NSApp.keyWindow === NSApp.mainChatWindow
+    private func isOnScreen(_: UUID) -> Bool {
+        state.isAppInFront
+    }
+
+    private func refreshAppInFront() {
+        #if DEBUG
+        if isDemo { return }
+        #endif
+        let window = NSApp.mainChatWindow
+        let inFront = NSApp.isActive && window?.isVisible == true && window?.isMiniaturized == false
+        if inFront != state.isAppInFront { state.setAppInFront(inFront) }
     }
 
     private var canOpenAsk: Bool {
-        guard state.isEnabled, !model.askChat.isThinking else { return false }
+        guard state.isEnabled, !state.isAppInFront, !model.askChat.isThinking else { return false }
         switch state.phase {
         case .idle, .thinking: return true
         case .asking, .finished, .approval: return false

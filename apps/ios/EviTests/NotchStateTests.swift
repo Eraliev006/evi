@@ -35,6 +35,45 @@ import Testing
         #expect(state.phase == .approval(first, waiting: 1))
     }
 
+    @Test func staysQuietWhileAppIsInFront() {
+        var state = NotchState()
+        state.thinkingCount = 1
+        state.isAsking = true
+        state.announce([announcement(chatID)])
+        state.setAppInFront(true)
+
+        #expect(state.phase == .idle)
+        #expect(state.announcements.isEmpty)
+        #expect(!state.isAsking)
+    }
+
+    @Test func approvalStillShowsWhileAppIsInFront() {
+        var state = NotchState()
+        state.setAppInFront(true)
+        let request = approval()
+        state.approvals = [request]
+        #expect(state.phase == .approval(request, waiting: 0))
+    }
+
+    @Test func quickAnswerWaitsUntilAppStepsBack() {
+        var state = NotchState()
+        let answer = announcement(askID, isAsk: true)
+        state.announce([answer])
+        state.setAppInFront(true)
+        #expect(state.phase == .idle)
+
+        state.setAppInFront(false)
+        #expect(state.phase == .finished(answer))
+    }
+
+    @Test func thinkingShowsAgainOnceAppStepsBack() {
+        var state = NotchState()
+        state.thinkingCount = 1
+        state.setAppInFront(true)
+        state.setAppInFront(false)
+        #expect(state.phase == .thinking(count: 1))
+    }
+
     @Test func askingBeatsAnnouncements() {
         var state = NotchState()
         state.announce([announcement(chatID)])

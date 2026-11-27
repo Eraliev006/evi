@@ -50,6 +50,7 @@ enum NotchPhase: Equatable {
 
 struct NotchState: Equatable {
     var isEnabled = true
+    private(set) var isAppInFront = false
     var thinkingCount = 0
     var isAsking = false
     var approvals: [Approval] = []
@@ -59,6 +60,8 @@ struct NotchState: Equatable {
     var phase: NotchPhase {
         guard isEnabled else { return .idle }
         if let approval = approvals.first { return .approval(approval, waiting: approvals.count - 1) }
+        // With the chat window in front everything else is already on screen; approvals have no other place yet.
+        guard !isAppInFront else { return .idle }
         if isAsking { return .asking }
         if let announcement = announcements.first { return .finished(announcement) }
         return thinkingCount > 0 ? .thinking(count: thinkingCount) : .idle
@@ -69,6 +72,14 @@ struct NotchState: Equatable {
             announcements.removeAll { $0.chatID == announcement.chatID }
             announcements.append(announcement)
         }
+    }
+
+    // A quick question's answer lives only in the notch, so it waits until the app steps back.
+    mutating func setAppInFront(_ inFront: Bool) {
+        isAppInFront = inFront
+        guard inFront else { return }
+        isAsking = false
+        announcements.removeAll { !$0.isAsk }
     }
 
     mutating func keepChats(_ ids: Set<UUID>) {
