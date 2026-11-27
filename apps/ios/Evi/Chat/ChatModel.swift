@@ -1,14 +1,6 @@
 import Foundation
 import Observation
 
-enum ModelChoice: String, CaseIterable, Identifiable {
-    case qwen = "qwen3:8b"
-    case claudeSonnet = "Claude Sonnet"
-
-    var id: Self { self }
-    var isAvailable: Bool { self == .qwen }
-}
-
 enum PermissionMode: String, CaseIterable, Identifiable {
     case ask = "Ask first"
     case acceptEdits = "Accept edits"
@@ -24,7 +16,8 @@ final class ChatModel: Identifiable {
     private(set) var isThinking = false
     private(set) var failure: ChatFailure?
     var draft = ""
-    var model: ModelChoice
+    // A model id from the server, or nil to leave the choice to it.
+    var model: String?
     var mode: PermissionMode = .ask
 
     private let settings: AppSettings
@@ -93,10 +86,11 @@ final class ChatModel: Identifiable {
         failure = nil
         isThinking = true
         let history = messages
+        let model = model
         let client = ChatClient(baseURL: settings.serverBaseURL)
         request = Task {
             do {
-                let reply = try await client.send(history)
+                let reply = try await client.send(history, model: model)
                 try Task.checkCancellation()
                 messages.append(reply)
             } catch is CancellationError {

@@ -13,12 +13,14 @@ enum SidebarItem: Hashable {
 @Observable
 final class ChatStore {
     let settings: AppSettings
+    let models: ModelCatalog
     private(set) var chats: [ChatModel]
     private(set) var approvals: [Approval] = []
     var selection: SidebarItem?
 
     init(settings: AppSettings = AppSettings()) {
         self.settings = settings
+        models = ModelCatalog(settings: settings)
         let first = ChatModel(settings: settings)
         chats = [first]
         selection = .chat(first.id)

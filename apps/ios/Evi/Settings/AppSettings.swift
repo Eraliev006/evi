@@ -30,8 +30,9 @@ final class AppSettings {
     var serverURL: String {
         didSet { defaults.set(serverURL, forKey: Key.serverURL) }
     }
-    var defaultModel: ModelChoice {
-        didSet { defaults.set(defaultModel.rawValue, forKey: Key.defaultModel) }
+    // nil follows whatever the server calls its default.
+    var defaultModel: String? {
+        didSet { defaults.set(defaultModel, forKey: Key.defaultModel) }
     }
     var appearance: Appearance {
         didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
@@ -51,7 +52,7 @@ final class AppSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         serverURL = defaults.string(forKey: Key.serverURL) ?? Self.defaultServerURL
-        defaultModel = defaults.string(forKey: Key.defaultModel).flatMap(ModelChoice.init).flatMap { $0.isAvailable ? $0 : nil } ?? .qwen
+        defaultModel = defaults.string(forKey: Key.defaultModel)
         appearance = defaults.string(forKey: Key.appearance).flatMap(Appearance.init) ?? .system
         quickShortcut = defaults.string(forKey: Key.quickShortcut).flatMap(QuickShortcut.init) ?? .optionE
         showsNotchActivity = defaults.object(forKey: Key.showsNotchActivity) as? Bool ?? true

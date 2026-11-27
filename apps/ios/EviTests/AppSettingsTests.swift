@@ -10,7 +10,7 @@ import Testing
         let settings = store.makeSettings()
 
         #expect(settings.serverURL == "http://localhost:8080")
-        #expect(settings.defaultModel == .qwen)
+        #expect(settings.defaultModel == nil)
         #expect(settings.appearance == .system)
         #expect(settings.quickShortcut == .optionE)
         #expect(settings.isQuickShortcutTaken == false)
@@ -41,22 +41,31 @@ import Testing
 
     @Test func unknownStoredValuesFallBack() {
         defer { store.clear() }
-        store.defaults.set("unknown-model", forKey: "defaultModel")
         store.defaults.set("sepia", forKey: "appearance")
         store.defaults.set("hyperE", forKey: "quickShortcut")
 
         let settings = store.makeSettings()
 
-        #expect(settings.defaultModel == .qwen)
         #expect(settings.appearance == .system)
         #expect(settings.quickShortcut == .optionE)
     }
 
-    @Test func unavailableStoredModelFallsBack() {
+    // Only the server knows which models exist, so a stored id is kept even if it looks unfamiliar.
+    @Test func defaultModelSurvivesRelaunch() {
         defer { store.clear() }
-        store.defaults.set(ModelChoice.claudeSonnet.rawValue, forKey: "defaultModel")
+        store.makeSettings().defaultModel = "qwen3:0.6b"
 
-        #expect(store.makeSettings().defaultModel == .qwen)
+        #expect(store.makeSettings().defaultModel == "qwen3:0.6b")
+    }
+
+    @Test func clearingDefaultModelFollowsTheServerAgain() {
+        defer { store.clear() }
+        let settings = store.makeSettings()
+        settings.defaultModel = "qwen3:0.6b"
+        settings.defaultModel = nil
+
+        #expect(store.makeSettings().defaultModel == nil)
+        #expect(store.defaults.object(forKey: "defaultModel") == nil)
     }
 
     @Test func wrongStoredTypesFallBack() {

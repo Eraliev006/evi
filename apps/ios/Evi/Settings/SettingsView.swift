@@ -15,12 +15,12 @@ struct SettingsView: View {
 
             Section {
                 Picker("Default model", selection: $settings.defaultModel) {
-                    ForEach(ModelChoice.allCases.filter(\.isAvailable)) { Text($0.rawValue).tag($0) }
+                    ModelMenuItems.Choices(selection: settings.defaultModel)
                 }
             } header: {
                 Text("Chat")
             } footer: {
-                Text("Claude models are coming soon.")
+                ModelsFooter()
             }
 
             Section("Appearance") {
@@ -129,5 +129,6 @@ private struct ServerURLField: View {
 }
 
 #Preview {
-    SettingsView(settings: AppSettings())
+    let settings = AppSettings()
+    return SettingsView(settings: settings).environment(ModelCatalog(settings: settings))
 }

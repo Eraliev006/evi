@@ -5,6 +5,7 @@ struct RootView: View {
     let calendar: CalendarStore
     let connectors: ConnectorStore
     @State private var columns = NavigationSplitViewVisibility.all
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -16,6 +17,14 @@ struct RootView: View {
         #if os(macOS)
         .frame(minWidth: 760, minHeight: 520)
         #endif
+        // Also runs on launch. The pause lets someone finish typing a new server address.
+        .task(id: store.settings.serverURL) {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { store.models.refresh() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { store.models.refresh() }
+        }
     }
 }
 

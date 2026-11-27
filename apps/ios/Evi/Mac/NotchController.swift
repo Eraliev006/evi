@@ -445,7 +445,7 @@ final class NotchController: NSObject, NSWindowDelegate {
             openAskInApp: { [weak self] in self?.openAskInApp() },
             resolve: { [weak self] in self?.resolve($0, $1) },
             contentSized: { [weak self] in self?.contentSized($0) }
-        )))
+        )).environment(store.models))
         host.sizingOptions = []
         host.onHover = { [weak self] in self?.panelHover($0) }
         // As a window's content view, NSHostingView fights the window over its size and loops until AppKit crashes.

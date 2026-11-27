@@ -553,24 +553,14 @@ private struct SendOrStopButton: View {
 }
 
 private struct ModelPicker: View {
-    @Binding var selection: ModelChoice
+    @Binding var selection: String?
+    @Environment(ModelCatalog.self) private var catalog
 
     var body: some View {
         Menu {
-            ForEach(ModelChoice.allCases) { choice in
-                Button {
-                    selection = choice
-                } label: {
-                    if choice == selection {
-                        Label(choice.rawValue, systemImage: "checkmark")
-                    } else {
-                        Text(choice.isAvailable ? choice.rawValue : "\(choice.rawValue) (soon)")
-                    }
-                }
-                .disabled(!choice.isAvailable)
-            }
+            ModelMenuItems(selection: $selection)
         } label: {
-            Text(selection.rawValue)
+            Text(catalog.title(for: selection))
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)

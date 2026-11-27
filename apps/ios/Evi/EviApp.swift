@@ -16,6 +16,7 @@ struct EviApp: App {
     var body: some Scene {
         WindowGroup("Evi", id: "main") {
             RootView(store: store, calendar: calendar, connectors: connectors)
+                .environment(store.models)
                 #if os(macOS)
                 .background(OpenWindowCapture { appDelegate.openWindow = $0 })
                 #endif
@@ -35,6 +36,7 @@ struct EviApp: App {
         #if os(macOS)
         Settings {
             SettingsView(settings: store.settings)
+                .environment(store.models)
         }
         #endif
     }

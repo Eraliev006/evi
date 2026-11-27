@@ -295,25 +295,15 @@ private struct ApprovalCard: View {
 }
 
 private struct ModelMenu: View {
-    @Binding var selection: ModelChoice
+    @Binding var selection: String?
+    @Environment(ModelCatalog.self) private var catalog
 
     var body: some View {
         Menu {
-            ForEach(ModelChoice.allCases) { choice in
-                Button {
-                    selection = choice
-                } label: {
-                    if choice == selection {
-                        Label(choice.rawValue, systemImage: "checkmark")
-                    } else {
-                        Text(choice.isAvailable ? choice.rawValue : "\(choice.rawValue) (soon)")
-                    }
-                }
-                .disabled(!choice.isAvailable)
-            }
+            ModelMenuItems(selection: $selection)
         } label: {
             HStack(spacing: 4) {
-                Text(selection.rawValue)
+                Text(catalog.title(for: selection))
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
             }
             .font(.caption)
@@ -323,7 +313,7 @@ private struct ModelMenu: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel("Model: \(selection.rawValue)")
+        .accessibilityLabel("Model: \(catalog.title(for: selection))")
     }
 }
 

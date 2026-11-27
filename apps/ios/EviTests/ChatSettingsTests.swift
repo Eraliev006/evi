@@ -5,7 +5,7 @@ import Testing
 @Suite struct ChatSettingsTests {
     private let store = TestDefaults()
 
-    private func settings(model: ModelChoice) -> AppSettings {
+    private func settings(model: String?) -> AppSettings {
         let settings = store.makeSettings()
         settings.defaultModel = model
         return settings
@@ -13,31 +13,31 @@ import Testing
 
     @Test func newChatModelUsesDefaultModel() {
         defer { store.clear() }
-        let chat = ChatModel(settings: settings(model: .claudeSonnet))
+        let chat = ChatModel(settings: settings(model: "qwen3:0.6b"))
 
-        #expect(chat.model == .claudeSonnet)
+        #expect(chat.model == "qwen3:0.6b")
     }
 
     @Test func storeCreatesChatsWithDefaultModel() throws {
         defer { store.clear() }
-        let chats = ChatStore(settings: settings(model: .claudeSonnet))
+        let chats = ChatStore(settings: settings(model: "qwen3:0.6b"))
 
-        #expect(chats.chats.map(\.model) == [.claudeSonnet])
+        #expect(chats.chats.map(\.model) == ["qwen3:0.6b"])
 
         let only = try #require(chats.chats.first)
         chats.delete(only)
-        #expect(chats.chats.map(\.model) == [.claudeSonnet])
+        #expect(chats.chats.map(\.model) == ["qwen3:0.6b"])
     }
 
     @Test func newChatAfterChangingDefaultUsesNewModel() {
         defer { store.clear() }
-        let settings = settings(model: .qwen)
+        let settings = settings(model: nil)
         let chats = ChatStore(settings: settings)
-        settings.defaultModel = .claudeSonnet
+        settings.defaultModel = "qwen3:0.6b"
 
         chats.newChat()
 
-        #expect(chats.chats.allSatisfy { $0.model == .claudeSonnet })
+        #expect(chats.chats.allSatisfy { $0.model == "qwen3:0.6b" })
     }
 
     @Test func sendsToServerFromSettings() async throws {
