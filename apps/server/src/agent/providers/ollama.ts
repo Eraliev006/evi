@@ -74,16 +74,24 @@ function toOllamaTool(tool: ToolDefinition): OllamaTool {
     }
 }
 
-export async function chat(messages: Message[], model?: string, tool?: ToolDefinition[]): Promise<Message> {
+export async function chat(messages: Message[], model?: string, tools?: ToolDefinition[]): Promise<Message> {
     let response: Response;
     const requestBody = {
         model: model,
         messages: messages.map(msg => ({
             role: msg.role,
             content: msg.content,
-            tool_name: msg.toolName || undefined
+            tool_name: msg.toolName || undefined,
+            tool_call_id: msg.toolCallId,
+            tool_calls: msg.toolsCalled?.map(call => ({
+                id: call.id,
+                function: {
+                    name: call.name,
+                    arguments: call.arguments
+                }
+            }))
         })),
-        tools: tool?.map(toOllamaTool),
+        tools: tools?.map(toOllamaTool),
         think: false,
         stream: false
     }
