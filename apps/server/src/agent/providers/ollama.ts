@@ -1,12 +1,34 @@
 import { config } from '../../config.js';
 import { type Message, type Model, type Capability, CapabilitySchema } from '@ev/contracts';
 import { OllamaError } from './ollama.errors.js';
+import { randomUUID } from 'node:crypto';
+import type { ToolDefinition } from '../tools/tools.js';
+
+type OllamaToolCall = {
+    id?: string,
+    function: {
+        name: string, 
+        arguments: Record<string, unknown>
+    }
+}
+
+type OllamaTool = {
+    type: "function",
+    function: {
+        name: string,
+        description: string,
+        parameters: Record<string, unknown>
+    }
+}
+
+type OllamaMessage = {
+    role: string;
+    content: string;
+    tool_calls?: OllamaToolCall[];
+}
 
 type OllamaChatResponse = {
-    message: {
-        role: string;
-        content: string;
-    };
+    message: OllamaMessage
 };
 
 type OllamaModelResponse = {
@@ -21,7 +43,38 @@ type OllamaModelResponse = {
     }[]
 };
 
-export async function chat(messages: Message[], model?: string): Promise<Message> {
+function toMessage(inputMessage: OllamaChatResponse): Message {
+    const message: OllamaMessage = inputMessage.message;
+
+    if (!message.tool_calls) {
+        return {
+            role: "assistant",
+            content: message.content
+        }
+    }
+    return {
+        role: 'assistant',
+        content: message.content,
+        toolsCalled: message.tool_calls.map(tool => ({
+            id: tool.id ?? randomUUID(),
+            name: tool.function.name,
+            arguments: tool.function.arguments
+        }))
+    }
+}
+
+function toOllamaTool(tool: ToolDefinition): OllamaTool {
+    return {
+        type: "function",
+        function: {
+            name: tool.name,
+            description: tool.description,
+            parameters: tool.parameters
+        }
+    }
+}
+
+export async function chat(messages: Message[], model?: string, tool?: ToolDefinition[]): Promise<Message> {
     let response: Response;
     const requestBody = {
         model: model,
@@ -30,6 +83,7 @@ export async function chat(messages: Message[], model?: string): Promise<Message
             content: msg.content,
             tool_name: msg.toolName || undefined
         })),
+        tools: tool?.map(toOllamaTool),
         think: false,
         stream: false
     }
@@ -51,10 +105,7 @@ export async function chat(messages: Message[], model?: string): Promise<Message
     }
     const data: OllamaChatResponse = await response.json();
 
-    return {
-        role: 'assistant',
-        content: data.message.content
-    };
+    return toMessage(data)
 }
 
 function isCapability(arg: string): arg is Capability {
