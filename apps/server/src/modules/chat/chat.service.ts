@@ -1,9 +1,10 @@
 import {BadRequestException, Injectable, ServiceUnavailableException} from "@nestjs/common";
 import type {Message} from "@ev/contracts";
-import {chat} from "../../agent/providers/ollama.js";
 import { ModelService } from "../model/model.service.js";
 import { config } from "../../config.js";
 import { OllamaError } from "../../agent/providers/ollama.errors.js";
+import { runAgent } from "../../agent/loop.js";
+import { readFileTool } from "../../agent/tools/read-file.js";
 
 @Injectable()
 export class ChatService {
@@ -15,7 +16,12 @@ export class ChatService {
 
         if (response.models.some(n => n.id === finalModel)) {
             try {
-                return await chat(messages, finalModel);
+                const answers = await runAgent(messages, finalModel, [readFileTool]);
+                const lastAnswer = answers.at(-1)
+                if (!lastAnswer) {
+                    throw new Error("Agent returned no messages")
+                }
+                return lastAnswer
             } catch (error) {
                 if (error instanceof OllamaError) {
                     if (error.status === 404) throw this.unknownModel(finalModel);
