@@ -1,7 +1,6 @@
 import {BadRequestException, Injectable, ServiceUnavailableException} from "@nestjs/common";
 import type {Message} from "@ev/contracts";
-import {runAgent} from "../../agent/loop.js";
-import {readFileTool} from "../../agent/tools/read-file.js";
+import {chat} from "../../agent/providers/ollama.js";
 import { ModelService } from "../model/model.service.js";
 import { config } from "../../config.js";
 import { OllamaError } from "../../agent/providers/ollama.errors.js";
@@ -16,11 +15,7 @@ export class ChatService {
 
         if (response.models.some(n => n.id === finalModel)) {
             try {
-                const newMessages = await runAgent(messages, finalModel, [readFileTool]);
-                // The client shows one reply per request, so it gets the final answer only.
-                const answer = newMessages.at(-1);
-                if (!answer) throw new Error("Agent returned no messages");
-                return answer;
+                return await chat(messages, finalModel);
             } catch (error) {
                 if (error instanceof OllamaError) {
                     if (error.status === 404) throw this.unknownModel(finalModel);
