@@ -17,6 +17,8 @@ struct EviApp: App {
         WindowGroup("Evi", id: "main") {
             RootView(store: store, calendar: calendar, connectors: connectors)
                 .environment(store.models)
+                .environment(store)
+                .environment(connectors)
                 #if os(macOS)
                 .background(OpenWindowCapture { appDelegate.openWindow = $0 })
                 #endif

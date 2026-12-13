@@ -2,8 +2,24 @@ import SwiftUI
 
 struct ChatView: View {
     let model: ChatModel
+    #if os(macOS)
+    // `-EviSources YES` opens the panel on launch, for screenshots.
+    @State private var isShowingSources = UserDefaults.standard.bool(forKey: "EviSources")
+    #endif
 
     var body: some View {
+        #if os(iOS)
+        if Device.isPhone {
+            PhoneChatScreen(model: model)
+        } else {
+            regularBody
+        }
+        #else
+        regularBody
+        #endif
+    }
+
+    private var regularBody: some View {
         Group {
             if model.isEmpty {
                 EmptyChat(model: model)
@@ -23,6 +39,16 @@ struct ChatView: View {
         }
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 480)
+        .inspector(isPresented: $isShowingSources) {
+            SourcesInspector(model: model)
+                .inspectorColumnWidth(min: 220, ideal: 260, max: 340)
+        }
+        .toolbar {
+            ToolbarItem {
+                Button("Sources", systemImage: "sidebar.trailing") { isShowingSources.toggle() }
+                    .help("Show where the answer's data came from")
+            }
+        }
         #endif
         .background(.canvas)
         .navigationTitle(model.title)
@@ -194,9 +220,10 @@ struct MessageFeed: View {
     private var feed: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                ForEach(model.messages) { message in
+                ForEach(model.messages.filter { $0.role != .tool }) { message in
                     MessageRow(
                         message: message,
+                        thoughtFor: model.thinkingTime[message.id],
                         isLastReply: message.id == model.lastReplyID,
                         canRegenerate: message.id == model.lastReplyID && !model.isThinking,
                         onResend: { model.resend(message, as: $0) },
@@ -291,6 +318,18 @@ private struct ScrollToBottomButton: View {
 
 private struct ThinkingIndicator: View {
     var body: some View {
+        #if os(iOS)
+        if Device.isPhone {
+            ShimmerText(text: "Thinking")
+        } else {
+            standard
+        }
+        #else
+        standard
+        #endif
+    }
+
+    private var standard: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
             Text("Thinking…").foregroundStyle(.secondary)
@@ -300,6 +339,7 @@ private struct ThinkingIndicator: View {
 
 private struct MessageRow: View {
     let message: Message
+    let thoughtFor: Duration?
     let isLastReply: Bool
     let canRegenerate: Bool
     let onResend: (String) -> Void
@@ -369,13 +409,30 @@ private struct MessageRow: View {
     @ViewBuilder
     private var content: some View {
         if isUser {
-            Text(message.content)
+            let bubble = Text(message.content)
                 .textSelection(.enabled)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(.quaternary, in: .rect(cornerRadius: 20))
+            #if os(iOS)
+            if Device.isPhone {
+                bubble.overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.separator))
+            } else {
+                bubble.background(.quaternary, in: .rect(cornerRadius: 20))
+            }
+            #else
+            bubble.background(.quaternary, in: .rect(cornerRadius: 20))
+            #endif
         } else {
-            MarkdownText(message.content)
+            VStack(alignment: .leading, spacing: 8) {
+                #if os(iOS)
+                if Device.isPhone, let seconds = thoughtFor?.components.seconds, seconds >= 1 {
+                    Text("Thought for \(seconds)s")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                #endif
+                MarkdownText(message.content)
+            }
         }
     }
 

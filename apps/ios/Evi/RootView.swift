@@ -8,6 +8,22 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        #if os(iOS)
+        if Device.isPhone {
+            PhoneRoot(store: store, calendar: calendar, connectors: connectors)
+                .task(id: store.settings.serverURL) { await refreshModels() }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { store.models.refresh() }
+                }
+        } else {
+            splitView
+        }
+        #else
+        splitView
+        #endif
+    }
+
+    private var splitView: some View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(store: store)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
@@ -17,14 +33,16 @@ struct RootView: View {
         #if os(macOS)
         .frame(minWidth: 760, minHeight: 520)
         #endif
-        // Also runs on launch. The pause lets someone finish typing a new server address.
-        .task(id: store.settings.serverURL) {
-            try? await Task.sleep(for: .milliseconds(400))
-            if !Task.isCancelled { store.models.refresh() }
-        }
+        .task(id: store.settings.serverURL) { await refreshModels() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { store.models.refresh() }
         }
+    }
+
+    // Also runs on launch. The pause lets someone finish typing a new server address.
+    private func refreshModels() async {
+        try? await Task.sleep(for: .milliseconds(400))
+        if !Task.isCancelled { store.models.refresh() }
     }
 }
 
@@ -126,7 +144,7 @@ private struct Detail: View {
     }
 }
 
-private struct ComingSoon: View {
+struct ComingSoon: View {
     let title: String
     let systemImage: String
     let text: String

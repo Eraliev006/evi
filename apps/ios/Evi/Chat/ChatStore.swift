@@ -35,7 +35,13 @@ final class ChatStore {
         switch UserDefaults.standard.string(forKey: "EviSection") {
         case "calendar": selection = .calendar
         case "connectors": selection = .connectors
+        case "agents": selection = .agents
         default: break
+        }
+        // `-EviDemoApproval YES` queues a sample approval request, for the phone and notch layouts.
+        if UserDefaults.standard.bool(forKey: "EviDemoApproval") {
+            approvals = [Approval(chatID: nil, chatTitle: "New chat", command: "git push origin main",
+                                  reason: "Evi wants to publish your commits.", directory: "~/evi-workspace")]
         }
         #endif
     }
