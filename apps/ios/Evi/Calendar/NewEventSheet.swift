@@ -29,22 +29,27 @@ struct NewEventSheet: View {
                 .padding(.bottom, 14)
 
             Divider()
-            FieldRow(icon: "calendar") {
-                DayButton(date: $draft.start)
-                if !draft.isAllDay {
-                    TimeMenu(time: $draft.start, slots: TimeSlots.day(of: draft.start)) {
-                        $0.formatted(date: .omitted, time: .shortened)
+            // On a narrow screen the times don't fit next to the day, so they move to their own row.
+            ViewThatFits(in: .horizontal) {
+                FieldRow(icon: "calendar") {
+                    dayButton
+                    if !draft.isAllDay { timeRange }
+                    Spacer(minLength: 8)
+                    allDayToggle
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    FieldRow(icon: "calendar") {
+                        dayButton
+                        Spacer(minLength: 8)
+                        allDayToggle
                     }
-                    Text("–").foregroundStyle(.secondary)
-                    TimeMenu(time: $draft.end, slots: TimeSlots.after(draft.start)) { end in
-                        "\(end.formatted(date: .omitted, time: .shortened))  (\(TimeSlots.duration(from: draft.start, to: end)))"
+                    if !draft.isAllDay {
+                        FieldRow(icon: "clock") {
+                            timeRange
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
-                Spacer(minLength: 8)
-                Toggle("All day", isOn: $draft.isAllDay)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .foregroundStyle(.secondary)
             }
             Divider()
             FieldRow(icon: "circle.fill", iconColor: selectedCalendar?.color) {
@@ -57,10 +62,12 @@ struct NewEventSheet: View {
                     .textFieldStyle(.plain)
             }
             Divider()
-            FieldRow(icon: "text.alignleft", alignment: .firstTextBaseline) {
+            FieldRow(icon: "text.alignleft", alignment: .top) {
+                // The min height keeps room for a few lines while the first line, and its placeholder, stay at the top.
                 TextField("Notes", text: $draft.notes, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .lineLimit(2...6)
+                    .lineLimit(1...6)
+                    .frame(minHeight: 60, alignment: .topLeading)
             }
 
             if let errorText {
@@ -94,6 +101,28 @@ struct NewEventSheet: View {
         }
     }
 
+    private var dayButton: some View {
+        DayButton(date: $draft.start).fixedSize()
+    }
+
+    @ViewBuilder
+    private var timeRange: some View {
+        TimeMenu(time: $draft.start, slots: TimeSlots.day(of: draft.start)) {
+            $0.formatted(date: .omitted, time: .shortened)
+        }
+        Text("–").foregroundStyle(.secondary)
+        TimeMenu(time: $draft.end, slots: TimeSlots.after(draft.start)) { end in
+            "\(end.formatted(date: .omitted, time: .shortened))  (\(TimeSlots.duration(from: draft.start, to: end)))"
+        }
+    }
+
+    private var allDayToggle: some View {
+        Toggle("All day", isOn: $draft.isAllDay)
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .foregroundStyle(.secondary)
+    }
+
     private func save() {
         guard canSave else { return }
         do {
@@ -111,12 +140,21 @@ private struct FieldRow<Content: View>: View {
     var alignment: VerticalAlignment = .center
     @ViewBuilder let content: Content
 
+    // The height of one line of body text, so a top-aligned icon sits level with the first line.
+    private static var lineHeight: CGFloat {
+        #if os(iOS)
+        22
+        #else
+        16
+        #endif
+    }
+
     var body: some View {
         HStack(alignment: alignment, spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: icon == "circle.fill" ? 9 : 14))
                 .foregroundStyle(iconColor.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
-                .frame(width: 22)
+                .frame(width: 22, height: alignment == .top ? Self.lineHeight : nil)
             content
         }
         .frame(minHeight: 30)
