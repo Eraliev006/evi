@@ -6,7 +6,47 @@ struct ConnectorsView: View {
     @State private var sheet: AddServerSheet.Mode?
     @State private var copied = false
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     var body: some View {
+        Group {
+            if sizeClass == .compact { compactLayout } else { splitLayout }
+        }
+        .background(.canvas)
+        .navigationTitle("Connectors")
+        .sheet(item: $sheet) { mode in
+            AddServerSheet(store: store, mode: mode) { selection = $0.id }
+        }
+    }
+
+    // A narrow screen has no room for two columns: the list comes first and a server opens on its own page.
+    private var compactLayout: some View {
+        List(store.servers) { server in
+            NavigationLink(value: server.id) { ServerRow(server: server) }
+        }
+        .navigationDestination(for: MCPServer.ID.self) { id in
+            if let server = store.server(id: id) {
+                CompactServerDetail(store: store, server: server)
+            }
+        }
+        .overlay {
+            if store.servers.isEmpty {
+                NoSelection(isEmpty: true) { sheet = $0 }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("Add", systemImage: "plus") {
+                    Button("From catalog…") { sheet = .catalog }
+                    Button("Custom server…") { sheet = .custom }
+                    Divider()
+                    Button("Import mcp.json…") { sheet = .importJSON }
+                }
+            }
+        }
+    }
+
+    private var splitLayout: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 List(selection: $selection) {
@@ -67,12 +107,18 @@ struct ConnectorsView: View {
             }
             .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(.canvas)
-        .navigationTitle("Connectors")
-        .sheet(item: $sheet) { mode in
-            AddServerSheet(store: store, mode: mode) { selection = $0.id }
-        }
         .onAppear { selection = selection ?? store.servers.first?.id }
+    }
+}
+
+private struct CompactServerDetail: View {
+    let store: ConnectorStore
+    let server: MCPServer
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ServerDetail(store: store, server: server) { dismiss() }
+            .navigationTitle(server.name)
     }
 }
 
