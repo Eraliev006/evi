@@ -1,14 +1,15 @@
 import {Body, Controller, Post} from "@nestjs/common";
-import type {Message} from "@ev/contracts";
-import {ChatRequestDto} from "./chat.dto.js";
+import {ChatCreateDto} from "./chat.dto.js";
 import {ChatService} from "./chat.service.js";
 
-@Controller("chat")
+@Controller("c")
 export class ChatController {
     constructor(private readonly chatService: ChatService) {}
 
     @Post()
-    async create(@Body() body: ChatRequestDto): Promise<Message> {
-        return this.chatService.reply(body.messages, body.model);
+    async create(@Body() body: ChatCreateDto) {
+        const userId = "dbac062a-2fa4-426d-ac70-66115ef621a2";
+        const id = await this.chatService.createChat(userId, body.title);
+        return { id };
     }
 }

@@ -5,12 +5,26 @@ import { config } from "../../config.js";
 import { OllamaError } from "../../agent/providers/ollama.errors.js";
 import { runAgent } from "../../agent/loop.js";
 import { readFileTool } from "../../agent/tools/read-file.js";
+import { ChatRepository } from "./chat.repository.js";
+
 
 @Injectable()
 export class ChatService {
-    constructor(private readonly modelService: ModelService) {}
+    constructor(
+        private readonly modelService: ModelService,
+        private readonly repository: ChatRepository,
+    ) {}
+    async createChat(userId: string, title?: string): Promise<string> {
+        const chatTitle = (title ?? "New chat").replace(/\s+/g, " ");
+        return this.repository.create(userId, chatTitle);
+    }
 
-    async reply(messages: Message[], model: string | undefined): Promise<Message> {
+    async reply(messages: Message[], model?: string, chatId?: string): Promise<Message> {
+        const lastMessage = messages.at(-1);
+
+        if (lastMessage?.role !== "user" || !lastMessage?.content.trim()) {
+            throw new BadRequestException("Message's role must be user and lenght != 0")
+        }        
         const finalModel = model ?? config.ollamaModel;
         const response = await this.modelService.getModels();
 
