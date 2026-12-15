@@ -1,0 +1,1 @@
+ALTER TABLE "chats" ALTER COLUMN "is_pinned" SET NOT NULL;

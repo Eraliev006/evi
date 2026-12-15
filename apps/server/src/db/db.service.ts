@@ -1,0 +1,28 @@
+import { Injectable, OnApplicationShutdown } from "@nestjs/common";
+import { drizzle, NodePgDatabase } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import { config } from "../config.js";
+import { sql } from "drizzle-orm";
+
+
+@Injectable()
+export class DbService implements OnApplicationShutdown{
+    private pool: Pool;
+    private db: NodePgDatabase;
+
+    constructor() {
+        this.pool = new Pool({connectionString: config.dbUrl});
+        this.db = drizzle({client: this.pool});
+    }
+
+    async onApplicationShutdown() {
+        await this.pool.end();
+    }
+    getDb(): NodePgDatabase {
+        return this.db
+    }
+
+    async checkConnection() {
+        return this.db.execute(sql`SELECT 1 as ok`);
+    }
+}

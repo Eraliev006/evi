@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8891a0e6-ae16-4b79-8e6e-16768f578eee",
+  "prevIds": [
+    "4db7279e-2276-4b4c-9dac-3341c2dd74a8"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chats",
+        "is_pinned"
+      ],
+      "writes": [
+        "s|colprop|public.chats.is_pinned.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.chats",
+        "n|sch|public",
+        "n|col|public.chats.is_pinned"
+      ],
+      "sqlHash": "e0a0556fbaf7cdb6"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"chats\",\"is_pinned\"]",
+      "set": {
+        "notNull": true
+      }
+    }
+  ]
+}
