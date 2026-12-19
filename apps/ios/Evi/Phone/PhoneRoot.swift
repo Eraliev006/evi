@@ -74,7 +74,8 @@ struct PhoneRoot: View {
 
     // Open by dragging in from the left edge, close by dragging back left. A quick flick counts too.
     private func drag(drawerWidth: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12)
+        // Screen coordinates: the card moves with the finger, so local ones would cancel the drag out.
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .updating($dragX) { value, state, _ in
                 guard isHorizontal(value) else { return }
                 if ui.isDrawerOpen || value.startLocation.x < edgeZone { state = value.translation.width }

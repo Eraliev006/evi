@@ -39,10 +39,16 @@ struct ChatView: View {
         }
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 480)
-        .inspector(isPresented: $isShowingSources) {
-            SourcesInspector(model: model)
-                .inspectorColumnWidth(min: 220, ideal: 260, max: 340)
+        // An overlay, not .inspector: the system inspector widens the content past the window even when closed.
+        .overlay(alignment: .trailing) {
+            if isShowingSources {
+                SourcesInspector(model: model)
+                    .frame(width: 280)
+                    .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1) }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
+        .animation(.smooth(duration: 0.25), value: isShowingSources)
         .toolbar {
             ToolbarItem {
                 Button("Sources", systemImage: "sidebar.trailing") { isShowingSources.toggle() }
