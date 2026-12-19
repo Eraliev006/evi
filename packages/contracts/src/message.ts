@@ -9,4 +9,13 @@ export const  MessageSchema = z.object({
     toolCallId: z.string().optional(),
 });
 
+export const SendMessageSchema = z.object({
+    messages: z.array(MessageSchema).min(1),
+    model: z.string().nonempty().optional()
+});
+
+export const IdempotencyKeySchema = z.uuid();
+
+
 export type Message = z.infer<typeof MessageSchema>;
+export type SendMessageRequest = z.infer<typeof SendMessageSchema>;

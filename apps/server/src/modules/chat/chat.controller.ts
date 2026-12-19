@@ -4,7 +4,9 @@ import {ChatService} from "./chat.service.js";
 
 @Controller("c")
 export class ChatController {
-    constructor(private readonly chatService: ChatService) {}
+    constructor(
+        private readonly chatService: ChatService,
+    ) {}
 
     @Post()
     async create(@Body() body: ChatCreateDto) {

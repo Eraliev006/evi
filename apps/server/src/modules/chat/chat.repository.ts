@@ -1,16 +1,20 @@
 import { Injectable } from "@nestjs/common";
 import { DbService } from "../../db/db.service.js";
 import { chats } from "../../db/schema/index.js";
+import { and, eq } from "drizzle-orm";
+import type { Chat } from "../../db/schema/chat.js";
 
 
 @Injectable()
 export class ChatRepository {
-    constructor(private readonly db: DbService) {}
+    private readonly db: ReturnType<DbService["getDb"]>;
+
+    constructor(readonly dbService: DbService) {
+        this.db = dbService.getDb();
+    }
 
     async create(userId: string, title: string ): Promise<string> {
-        const db = this.db.getDb();
-
-        const query = await db.insert(chats).values({
+        const query = await this.db.insert(chats).values({
             title: title,
             userId: userId,
         }).returning({id: chats.id})
@@ -20,6 +24,17 @@ export class ChatRepository {
             throw new Error("Chat is not created")
         }
         return result.id
+    }
+
+    async findOwnedById(userId: string, chatId: string): Promise<Chat | undefined> {
+        const rows = await this.db
+        .select()
+        .from(chats)
+        .where(and(
+            eq(chats.userId, userId),
+            eq(chats.id, chatId)
+        ));
+        return rows.at(0);
     }
 
     async delete(chatId: string) {}

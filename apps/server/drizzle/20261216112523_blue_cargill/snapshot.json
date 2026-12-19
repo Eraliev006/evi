@@ -1,0 +1,422 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ff40deff-5b5f-4cb8-9ab0-89ecfe08be3d",
+  "prevIds": [
+    "8891a0e6-ae16-4b79-8e6e-16768f578eee"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "send_requests_statuses"
+      ],
+      "writes": [
+        "s|enum|public.send_requests_statuses",
+        "n|enum|public.send_requests_statuses",
+        "e|enum|public.send_requests_statuses",
+        "n|type|public.send_requests_statuses"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "send_requests"
+      ],
+      "writes": [
+        "s|tbl|public.send_requests",
+        "n|tbl|public.send_requests",
+        "e|tbl|public.send_requests",
+        "n|rel|public.send_requests",
+        "n|type|public.send_requests",
+        "n|rel|public.send_requests_pkey",
+        "n|rel|public.uq_idempotency_key_and_chatId"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.send_requests_statuses"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "send_requests"
+      ],
+      "writes": [
+        "s|fk|public.send_requests.send_requests_chat_id_chats_id_fkey",
+        "n|fk|public.send_requests.send_requests_chat_id_chats_id_fkey",
+        "e|fk|public.send_requests.send_requests_chat_id_chats_id_fkey",
+        "n|con|public.send_requests.send_requests_chat_id_chats_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.send_requests",
+        "n|sch|public",
+        "n|tbl|public.chats",
+        "n|sch|public",
+        "n|col|public.send_requests.chat_id",
+        "n|col|public.chats.id",
+        "e|uniqueness|public.chats.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "send_requests"
+      ],
+      "writes": [
+        "s|fk|public.send_requests.send_requests_user_message_id_messages_id_fkey",
+        "n|fk|public.send_requests.send_requests_user_message_id_messages_id_fkey",
+        "e|fk|public.send_requests.send_requests_user_message_id_messages_id_fkey",
+        "n|con|public.send_requests.send_requests_user_message_id_messages_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.send_requests",
+        "n|sch|public",
+        "n|tbl|public.messages",
+        "n|sch|public",
+        "n|col|public.send_requests.user_message_id",
+        "n|col|public.messages.id",
+        "e|uniqueness|public.messages.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "send_requests"
+      ],
+      "writes": [
+        "s|fk|public.send_requests.send_requests_assistant_message_id_messages_id_fkey",
+        "n|fk|public.send_requests.send_requests_assistant_message_id_messages_id_fkey",
+        "e|fk|public.send_requests.send_requests_assistant_message_id_messages_id_fkey",
+        "n|con|public.send_requests.send_requests_assistant_message_id_messages_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.send_requests",
+        "n|sch|public",
+        "n|tbl|public.messages",
+        "n|sch|public",
+        "n|col|public.send_requests.assistant_message_id",
+        "n|col|public.messages.id",
+        "e|uniqueness|public.messages.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "send_requests",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "send_requests_statuses",
+        "values": [
+          "processing",
+          "completed",
+          "failed"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "chat_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "idempotency_key",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "request_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "model",
+        "type": "varchar",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "status",
+        "type": "send_requests_statuses",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'processing'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "user_message_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "assistant_message_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "error_code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "error_status",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "error_message",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "send_requests_chat_id_chats_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "chat_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "chats",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "send_requests_user_message_id_messages_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_message_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "messages",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "send_requests_assistant_message_id_messages_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "assistant_message_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "messages",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "send_requests_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "send_requests",
+        "name": "uq_idempotency_key_and_chatId",
+        "nameExplicit": true,
+        "columns": [
+          "chat_id",
+          "idempotency_key"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    }
+  ]
+}

@@ -16,3 +16,5 @@ export const chats = snakeCase.table("chats", {
     index("ix_title").on(table.title),
     index("ix_chats_user_id").on(table.userId),
 ])
+
+export type Chat = typeof chats.$inferSelect;

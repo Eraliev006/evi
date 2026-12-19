@@ -26,3 +26,8 @@ export class DbService implements OnApplicationShutdown{
         return this.db.execute(sql`SELECT 1 as ok`);
     }
 }
+
+type Database = ReturnType<DbService["getDb"]>;
+
+export type DbTransaction =
+    Parameters<Parameters<Database["transaction"]>[0]>[0];

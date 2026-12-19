@@ -18,3 +18,6 @@ export const messages = snakeCase.table("messages",  {
 }, (table) => [
     index("ix_messages_chat_id").on(table.chatId),
 ])
+
+export type MessageRecord = typeof messages.$inferSelect;
+export type NewMessageRecord = typeof messages.$inferInsert;

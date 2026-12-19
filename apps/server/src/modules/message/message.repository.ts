@@ -1,0 +1,47 @@
+import { Injectable } from "@nestjs/common";
+import { DbService } from "../../db/db.service.js";
+import { MessageRecord, messages, NewMessageRecord } from "../../db/schema/message.js";
+import { eq } from "drizzle-orm";
+import type { DbTransaction } from "../../db/db.service.js";
+
+@Injectable()
+export class MessageRepository {
+    private readonly db: ReturnType<DbService["getDb"]>
+    constructor(readonly dbService: DbService) {
+        this.db = dbService.getDb()
+    }
+
+    async create(message: NewMessageRecord, tx: DbTransaction): Promise<MessageRecord> {
+        const query = await tx
+        .insert(messages)
+        .values(message)
+        .returning()
+
+        const created = query.at(0);
+        if (!created) {
+            throw new Error("Message was not created");
+        }
+
+        return created;
+    }
+    async findByChatId(chatId: string, ): Promise<MessageRecord[]> {
+        const rows = await this.db
+        .select()
+        .from(messages)
+        .where(eq(messages.chatId, chatId))
+        .orderBy(messages.createdAt, messages.id)
+
+        return rows;
+
+    }
+    async findById(id: string): Promise<MessageRecord | undefined> {
+        const result = await this.db
+        .select()
+        .from(messages)
+        .where(eq(
+            messages.id, id
+        ))
+
+        return result.at(0);
+    }
+}
