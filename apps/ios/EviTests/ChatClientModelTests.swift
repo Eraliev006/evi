@@ -4,6 +4,7 @@ import Testing
 
 @Suite struct ChatClientModelTests {
     private let hello = [Message(role: .user, content: "hi")]
+    private let chatID = "3f2b7c1e-8a4d-4b6e-9c1a-2d5e7f9a0b11"
     private let reply = Data(#"{"role":"assistant","content":"ok"}"#.utf8)
 
     private func client(_ status: Int, _ body: String) throws -> (ChatClient, host: String) {
@@ -48,7 +49,7 @@ import Testing
         let host = StubURLProtocol.serve { [reply] _ in (200, reply) }
         let client = ChatClient(baseURL: try #require(URL(string: "http://\(host)")))
 
-        _ = try await client.send(hello, model: "qwen3:0.6b")
+        _ = try await client.send(.init(messages: hello, model: "qwen3:0.6b"), chatID: chatID)
 
         #expect(try sentJSON(to: host)["model"] as? String == "qwen3:0.6b")
     }
@@ -57,7 +58,7 @@ import Testing
         let host = StubURLProtocol.serve { [reply] _ in (200, reply) }
         let client = ChatClient(baseURL: try #require(URL(string: "http://\(host)")))
 
-        _ = try await client.send(hello, model: nil)
+        _ = try await client.send(.init(messages: hello, model: nil), chatID: chatID)
 
         let body = try sentJSON(to: host)
         #expect(body["model"] == nil)
@@ -70,7 +71,7 @@ import Testing
         """)
 
         await #expect(throws: ChatClient.ChatError.unknownModel("nope")) {
-            try await client.send(hello, model: "nope")
+            try await client.send(.init(messages: hello, model: "nope"), chatID: chatID)
         }
     }
 
@@ -80,7 +81,7 @@ import Testing
         """)
 
         await #expect(throws: ChatClient.ChatError.badStatus(400)) {
-            try await client.send(hello, model: "qwen3:8b")
+            try await client.send(.init(messages: hello, model: "qwen3:8b"), chatID: chatID)
         }
     }
 
@@ -90,8 +91,52 @@ import Testing
         """)
 
         await #expect(throws: ChatClient.ChatError.serverBusy("Модель по умолчанию qwen3:8b не установлена")) {
-            try await client.send(hello)
+            try await client.send(.init(messages: hello, model: nil), chatID: chatID)
         }
+    }
+
+    @Test func sendsToTheChatsMessagesRoute() async throws {
+        let host = StubURLProtocol.serve { [reply] _ in (200, reply) }
+        let client = ChatClient(baseURL: try #require(URL(string: "http://\(host)")))
+
+        _ = try await client.send(.init(messages: hello, model: nil), chatID: chatID)
+
+        let request = try #require(StubURLProtocol.requests(to: host).first)
+        #expect(request.url?.path() == "/c/\(chatID)/messages")
+        #expect(request.httpMethod == "POST")
+        // The chat id lives in the path only, the server's schema has no such field in the body.
+        #expect(try sentJSON(to: host)["chatId"] == nil)
+    }
+
+    @Test func createsAChatWithATitle() async throws {
+        let host = StubURLProtocol.serve { _ in (201, Data(#"{"id":"abc"}"#.utf8)) }
+        let client = ChatClient(baseURL: try #require(URL(string: "http://\(host)")))
+
+        let id = try await client.createChat(title: "Git help")
+
+        #expect(id == "abc")
+        let request = try #require(StubURLProtocol.requests(to: host).first)
+        #expect(request.url?.path() == "/c")
+        #expect(request.httpMethod == "POST")
+        #expect(try sentJSON(to: host)["title"] as? String == "Git help")
+    }
+
+    @Test func createsAChatWithoutATitleLeavesItOut() async throws {
+        let host = StubURLProtocol.serve { _ in (201, Data(#"{"id":"abc"}"#.utf8)) }
+        let client = ChatClient(baseURL: try #require(URL(string: "http://\(host)")))
+
+        _ = try await client.createChat()
+
+        #expect(try sentJSON(to: host)["title"] == nil)
+    }
+
+    @Test func missingChatIsReportedNotRecreated() async throws {
+        let (client, host) = try client(404, #"{"statusCode":404,"message":"Not Found"}"#)
+
+        await #expect(throws: ChatClient.ChatError.chatNotFound) {
+            try await client.send(.init(messages: hello, model: nil), chatID: chatID)
+        }
+        #expect(StubURLProtocol.requests(to: host).count == 1)
     }
 
     @Test func serverBusyWithoutBodyStillHasAHint() {

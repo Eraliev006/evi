@@ -22,8 +22,16 @@ final class ChatModel: Identifiable {
     var model: String?
     var mode: PermissionMode = .ask
 
+    // The chat's id on the server, as the server returned it. `id` above is only for the UI and never leaves the app.
+    // Nil until the first message goes out; once set, it is the only chat this conversation talks to.
+    private(set) var serverChatId: String?
+
+    private var chatServerURL: URL?
     private let settings: AppSettings
+    private var pendingSend: ChatClient.SendRequest?
     private var request: Task<Void, Never>?
+    // Chat creation survives Stop: if the server already made the chat, we must keep its id, not make a second one on Retry.
+    private var chatCreation: Task<String, Error>?
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -59,20 +67,22 @@ final class ChatModel: Identifiable {
         guard canSend else { return }
         messages.append(Message(role: .user, content: draft.trimmingCharacters(in: .whitespacesAndNewlines)))
         draft = ""
-        requestReply()
+        startSend()
     }
 
     func stop() {
-        request?.cancel()
+        guard let activeRequest = request else { return }
+        activeRequest.cancel()
         request = nil
         isThinking = false
+        failure = ChatFailure(ChatClient.ChatError.cancelledSend)
     }
 
     func regenerate() {
         guard !isThinking else { return }
         while messages.last?.role == .assistant { messages.removeLast() }
         guard messages.last?.role == .user else { return }
-        requestReply()
+        startSend()
     }
 
     func resend(_ message: Message, as text: String) {
@@ -82,30 +92,66 @@ final class ChatModel: Identifiable {
         stop()
         messages.removeSubrange(index...)
         messages.append(Message(role: .user, content: text))
-        requestReply()
+        startSend()
     }
 
-    private func requestReply() {
+    func retry() {
+        guard !isThinking, let pendingSend else { return }
+        requestReply(pendingSend)
+    }
+
+    private func startSend() {
+        let send = ChatClient.SendRequest(messages: messages, model: model)
+        pendingSend = send
+        requestReply(send)
+    }
+
+    private func requestReply(_ send: ChatClient.SendRequest) {
         failure = nil
         isThinking = true
-        let history = messages
-        let model = model
-        let client = ChatClient(baseURL: settings.serverBaseURL)
+        let serverURL = settings.serverBaseURL
         let start = ContinuousClock.now
         request = Task {
+            defer {
+                if !Task.isCancelled {
+                    request = nil
+                    isThinking = false
+                }
+            }
             do {
-                let reply = try await client.send(history, model: model)
+                try Task.checkCancellation()
+                let chatID = try await serverChat(using: ChatClient(baseURL: serverURL))
+                try Task.checkCancellation()
+                let client = ChatClient(baseURL: chatServerURL ?? serverURL)
+                let reply = try await client.send(send, chatID: chatID)
                 try Task.checkCancellation()
                 thinkingTime[reply.id] = ContinuousClock.now - start
                 messages.append(reply)
-            } catch is CancellationError {
-            } catch let error as URLError where error.code == .cancelled {
+                pendingSend = nil
             } catch {
+                guard !Task.isCancelled else { return }
+                if case ChatClient.ChatError.generationFailed = error {
+                    pendingSend = nil
+                }
                 failure = ChatFailure(error)
             }
-            // A cancelled request must not reset the state of the one that replaced it.
-            if !Task.isCancelled { isThinking = false }
         }
+    }
+
+    private func serverChat(using client: ChatClient) async throws -> String {
+        if let serverChatId { return serverChatId }
+        if let chatCreation { return try await chatCreation.value }
+
+        let title = title
+        let creation = Task {
+            defer { chatCreation = nil }
+            let id = try await client.createChat(title: title)
+            chatServerURL = client.baseURL
+            serverChatId = id
+            return id
+        }
+        chatCreation = creation
+        return try await creation.value
     }
 }
 
@@ -130,9 +176,11 @@ struct ChatFailure: Equatable {
     let title: String
     let detail: String?
     let isServerSetup: Bool
+    var needsNewGeneration = false
 
     init(_ error: Error) {
         if let error = error as? ChatClient.ChatError {
+            if case .generationFailed = error { needsNewGeneration = true }
             title = error.errorDescription ?? "Something went wrong"
             detail = error.recoverySuggestion
             if case .serverUnavailable = error { isServerSetup = true } else { isServerSetup = false }

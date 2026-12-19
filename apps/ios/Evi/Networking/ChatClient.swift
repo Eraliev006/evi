@@ -8,6 +8,10 @@ struct ChatClient {
         case timedOut
         case unknownModel(String)
         case serverBusy(String?)
+        case cancelledSend
+        case conflict
+        case generationFailed(String?)
+        case chatNotFound
         case badStatus(Int)
 
         var errorDescription: String? {
@@ -16,6 +20,10 @@ struct ChatClient {
             case .timedOut: "Evi took too long to answer"
             case .unknownModel(let model): "The server doesn't have \(model)"
             case .serverBusy: "The server can't answer right now"
+            case .cancelledSend: "Stopped waiting for a reply"
+            case .conflict: "The server reported a send conflict"
+            case .generationFailed: "Generation failed"
+            case .chatNotFound: "The server doesn't know this chat"
             case .badStatus(let code): "The server returned error \(code)"
             }
         }
@@ -26,6 +34,11 @@ struct ChatClient {
             case .timedOut: "The model may still be loading. Try again in a moment."
             case .unknownModel: "Pick another model under the message field."
             case .serverBusy(let reason): reason ?? "Make sure Ollama is running, then try again."
+            case .cancelledSend: "The server may still be generating a reply. Try again to resume the same send."
+            case .conflict: "The send may still be processing. You can try the same send again later."
+            case .generationFailed(let reason):
+                "\(reason ?? "The server saved this failure.") Starting a new generation may add another copy of your message on the server."
+            case .chatNotFound: "Start a new chat to continue."
             case .badStatus: "Something broke on the server side. Its terminal log will say what."
             }
         }
@@ -51,6 +64,7 @@ struct ChatClient {
             }
         }
 
+        let code: String?
         let message: String?
         let errors: [Issue]?
 
@@ -63,22 +77,57 @@ struct ChatClient {
         .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .notConnectedToInternet,
     ]
 
-    private struct ChatRequest: Encodable {
+    private struct CreateChatRequest: Encodable {
+        // Left out of the JSON when nil, so the server names the chat itself.
+        let title: String?
+    }
+
+    private struct CreatedChat: Decodable {
+        let id: String
+    }
+
+    struct SendRequest: Encodable {
+        let key = UUID()
+
+        private enum CodingKeys: String, CodingKey {
+            case messages, model
+        }
         let messages: [Message]
         // Left out of the JSON when nil, so the server picks its default.
         let model: String?
     }
 
-    func send(_ messages: [Message], model: String? = nil) async throws -> Message {
-        var request = URLRequest(url: baseURL.appending(path: "chat"))
+    // POST /c. Returns the chat's id on the server; the caller keeps it and never creates a second chat for the same conversation.
+    func createChat(title: String? = nil) async throws -> String {
+        var request = URLRequest(url: baseURL.appending(path: "c"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 15
+        request.httpBody = try JSONEncoder().encode(CreateChatRequest(title: title))
+
+        let data = try await load(request, model: nil)
+        return try JSONDecoder().decode(CreatedChat.self, from: data).id
+    }
+
+    // POST /c/:chatId/messages. The server answers with the last message of the agent run.
+    func send(_ send: SendRequest, chatID: String) async throws -> Message {
+        var request = URLRequest(url: baseURL.appending(path: "c").appending(path: chatID).appending(path: "messages"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // A local model on a laptop can think for a minute, the default 60 s isn't always enough.
         request.timeoutInterval = 180
-        request.httpBody = try JSONEncoder().encode(ChatRequest(messages: messages, model: model))
+        request.setValue(send.key.uuidString, forHTTPHeaderField: "Idempotency-Key")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        request.httpBody = try encoder.encode(send)
 
-        let data = try await load(request, model: model)
-        return try JSONDecoder().decode(Message.self, from: data)
+        do {
+            let data = try await load(request, model: send.model)
+            return try JSONDecoder().decode(Message.self, from: data)
+        } catch ChatError.badStatus(404) {
+            // A 404 on this route means the server has no such chat. Never answer it by creating one silently.
+            throw ChatError.chatNotFound
+        }
     }
 
     func models() async throws -> ModelList {
@@ -102,7 +151,15 @@ struct ChatClient {
 
         guard let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) else { return data }
         let body = try? JSONDecoder().decode(ServerError.self, from: data)
+        switch body?.code {
+        case "generation_failed", "model_unavailable", "unknown_model":
+            throw ChatError.generationFailed(body?.message)
+        default:
+            break
+        }
         switch http.statusCode {
+        case 409:
+            throw ChatError.conflict
         case 400 where body?.isAbout("model") == true:
             throw ChatError.unknownModel(model ?? "this model")
         case 503:

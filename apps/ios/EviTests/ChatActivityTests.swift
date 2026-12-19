@@ -7,7 +7,7 @@ import Testing
     private let store = TestDefaults()
 
     private func chat(replyingWith status: Int, body: String) -> ChatModel {
-        let host = StubURLProtocol.serve { _ in (status, Data(body.utf8)) }
+        let host = StubURLProtocol.serveChat { _ in (status, Data(body.utf8)) }
         let settings = store.makeSettings()
         settings.serverURL = "http://\(host):9000"
         return ChatModel(settings: settings)

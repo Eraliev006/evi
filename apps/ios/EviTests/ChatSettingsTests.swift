@@ -42,7 +42,7 @@ import Testing
 
     @Test func sendsToServerFromSettings() async throws {
         defer { store.clear() }
-        let host = StubURLProtocol.serve { _ in (200, Data(#"{"role":"assistant","content":"hi"}"#.utf8)) }
+        let host = StubURLProtocol.serveChat(id: "chat-1") { _ in (200, Data(#"{"role":"assistant","content":"hi"}"#.utf8)) }
         let settings = store.makeSettings()
         settings.serverURL = "http://\(host):9000"
         let chat = ChatModel(settings: settings)
@@ -52,9 +52,10 @@ import Testing
 
         try await waitUntil { !chat.isThinking }
 
-        let request = try #require(StubURLProtocol.requests(to: host).first)
-        #expect(request.url?.absoluteString == "http://\(host):9000/chat")
-        #expect(request.httpMethod == "POST")
+        let requests = StubURLProtocol.requests(to: host)
+        #expect(requests.map { $0.url?.absoluteString } == ["http://\(host):9000/c", "http://\(host):9000/c/chat-1/messages"])
+        #expect(requests.allSatisfy { $0.httpMethod == "POST" })
+        #expect(chat.serverChatId == "chat-1")
         #expect(chat.messages.last?.content == "hi")
         #expect(chat.errorText == nil)
     }

@@ -235,8 +235,14 @@ struct MessageFeed: View {
                     ThinkingIndicator().transition(.opacity)
                 }
                 if let failure = model.failure {
-                    FailureCard(failure: failure, onRetry: model.regenerate)
-                        .transition(appear)
+                    FailureCard(failure: failure) {
+                        if failure.needsNewGeneration {
+                            model.regenerate()
+                        } else {
+                            model.retry()
+                        }
+                    }
+                    .transition(appear)
                 }
             }
             .animation(.smooth(duration: 0.3), value: model.messages)
@@ -272,11 +278,11 @@ private struct FailureCard: View {
             }
             HStack(spacing: 8) {
                 Button(action: onRetry) {
-                    Label("Try again", systemImage: "arrow.clockwise")
+                    Label(failure.needsNewGeneration ? "Generate again" : "Try again", systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(.invertedCapsule)
                 .keyboardShortcut("r", modifiers: .command)
-                .help("Try again (⌘R)")
+                .help(failure.needsNewGeneration ? "Generate again (⌘R)" : "Try again (⌘R)")
                 #if os(macOS)
                 if failure.isServerSetup {
                     SettingsLink { Text("Settings") }
