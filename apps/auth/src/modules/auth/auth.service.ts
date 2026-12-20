@@ -1,0 +1,82 @@
+import { HttpException, HttpStatus, Injectable, InternalServerErrorException, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
+import { EmailService } from "../email/email.service.js";
+import { EmailCodeRepository } from "./email-code.repository.js";
+import { randomInt } from "node:crypto";
+import * as argon2 from "argon2";
+
+import type { ResponseCode } from "@ev/contracts";
+
+@Injectable()
+export class AuthService {
+    constructor(
+        private readonly emailService: EmailService,
+        private readonly repository: EmailCodeRepository
+    ) { }
+
+    async requestCode(email: string): Promise<ResponseCode> {
+        const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+        const codeHash = await argon2.hash(code);
+
+        const newCode = await this.repository.tryCreate(
+            {email,codeHash}
+        )
+        if (newCode) {
+            try{
+                await this.emailService.sendLoginCode(email, code)
+            }
+            catch {
+                throw new ServiceUnavailableException()
+            }
+            return {
+                "message": "Code request accepted",
+                "retryAfter": 60
+            }
+        } else {
+            const existed = await this.repository.findByEmail(email)
+            if (!existed) {
+                throw new InternalServerErrorException()
+            }
+            const allowedTime = existed.lastSentAt.getTime() + 60_000
+            const remainingMs = allowedTime - Date.now()
+            const retryAfter = Math.max(0, Math.ceil(remainingMs / 1000))
+            throw new HttpException ({ message: "Too many code requests", retryAfter }, HttpStatus.TOO_MANY_REQUESTS)
+        }
+    }
+
+    async verifyCode(code: string, email: string): Promise<void> {
+        const existed = await this.repository.findByEmail(email)
+
+        if (!existed) {
+            throw new UnauthorizedException("Invalid or expired code")
+        }
+
+        if(existed.isUsed) {
+            throw new UnauthorizedException("Invalid or expired code")
+        }
+
+        if (existed.expiresAt.getTime() <= Date.now()) {
+            throw new UnauthorizedException("Invalid or expired code")
+        }
+
+        if (existed.attempts >= 5) {
+            throw new HttpException("Too many attempts. Request a new code", HttpStatus.TOO_MANY_REQUESTS)
+        }
+
+        const isValid = await argon2.verify(existed.codeHash, code)
+        if (!isValid) {
+            const invalidCode = await this.repository.tryIncrementAttempts(existed.id, existed.version)
+            if (!invalidCode) {
+                throw new UnauthorizedException("Invalid or expired code")
+            }
+            if (invalidCode.attempts >= 5) {
+                throw new HttpException("Too many attempts. Request a new code", HttpStatus.TOO_MANY_REQUESTS)
+            }
+            throw new UnauthorizedException("Invalid or expired code")
+        }
+        const isUsed = await this.repository.tryConsume(existed.id, existed.version)
+
+        if (!isUsed) {
+            throw new UnauthorizedException("Invalid or expired code")
+        }
+    }
+}

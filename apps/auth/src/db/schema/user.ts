@@ -7,3 +7,6 @@ export const users = snakeCase.table("users", {
     email: text().notNull().unique(),
     createdAt: timestamp({withTimezone: true}).notNull().defaultNow()
 })
+
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;

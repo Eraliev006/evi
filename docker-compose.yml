@@ -15,6 +15,23 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+  db_auth:
+    image: postgres:18
+    restart: unless-stopped
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER_AUTH?Variable not set}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD_AUTH?Variable not set}
+      POSTGRES_DB: ${POSTGRES_DB_AUTH?Variable not set}
+    volumes:
+      - evi_auth-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER_AUTH} -d ${POSTGRES_DB_AUTH}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
 volumes:
   evi-db-data:
+  evi_auth-db-data:

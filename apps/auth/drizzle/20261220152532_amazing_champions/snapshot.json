@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2c10a267-d428-4548-8524-3105cc3b98ba",
+  "prevIds": [
+    "6e1cbf88-d826-400a-8d20-ce6d41084043"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "email_codes",
+        "is_used"
+      ],
+      "writes": [
+        "s|colprop|public.email_codes.is_used.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.email_codes",
+        "n|sch|public",
+        "n|col|public.email_codes.is_used"
+      ],
+      "sqlHash": "5fcd852d439f406f"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"email_codes\",\"is_used\"]",
+      "set": {
+        "notNull": true
+      }
+    }
+  ]
+}

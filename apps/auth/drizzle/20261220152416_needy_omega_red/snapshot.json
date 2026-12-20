@@ -1,0 +1,173 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6e1cbf88-d826-400a-8d20-ce6d41084043",
+  "prevIds": [
+    "0b00ed7b-083b-462a-97ef-ddd52926f2c0"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "email_codes",
+        "attempts"
+      ],
+      "writes": [
+        "s|col|public.email_codes.attempts",
+        "n|col|public.email_codes.attempts",
+        "e|col|public.email_codes.attempts"
+      ],
+      "reads": [
+        "n|tbl|public.email_codes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "email_codes",
+        "version"
+      ],
+      "writes": [
+        "s|col|public.email_codes.version",
+        "n|col|public.email_codes.version",
+        "e|col|public.email_codes.version"
+      ],
+      "reads": [
+        "n|tbl|public.email_codes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "email_codes",
+        "is_used"
+      ],
+      "writes": [
+        "s|col|public.email_codes.is_used",
+        "n|col|public.email_codes.is_used",
+        "e|col|public.email_codes.is_used"
+      ],
+      "reads": [
+        "n|tbl|public.email_codes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "email_codes"
+      ],
+      "writes": [
+        "s|ck|public.email_codes.email_codes_attempts_nonnegative",
+        "n|ck|public.email_codes.email_codes_attempts_nonnegative",
+        "e|ck|public.email_codes.email_codes_attempts_nonnegative",
+        "n|con|public.email_codes.email_codes_attempts_nonnegative"
+      ],
+      "reads": [
+        "n|tbl|public.email_codes",
+        "n|sch|public",
+        "n|col|public.email_codes.attempts"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "email_codes"
+      ],
+      "writes": [
+        "s|ck|public.email_codes.email_codes_version_positive",
+        "n|ck|public.email_codes.email_codes_version_positive",
+        "e|ck|public.email_codes.email_codes_version_positive",
+        "n|con|public.email_codes.email_codes_version_positive"
+      ],
+      "reads": [
+        "n|tbl|public.email_codes",
+        "n|sch|public",
+        "n|col|public.email_codes.version"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "email_codes",
+        "name": "attempts",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "email_codes",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "email_codes",
+        "name": "is_used",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "email_codes",
+        "name": "email_codes_attempts_nonnegative",
+        "value": "\"attempts\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "email_codes",
+        "name": "email_codes_version_positive",
+        "value": "\"version\" >= 1",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

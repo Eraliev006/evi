@@ -3,5 +3,7 @@ packages:
   - packages/*
 
 allowBuilds:
+  '@parcel/watcher': false
   '@swc/core': false
+  argon2: false
   esbuild: true

@@ -1,0 +1,1 @@
+ALTER TABLE "email_codes" ALTER COLUMN "is_used" SET NOT NULL;
