@@ -7,15 +7,12 @@ struct PhoneComposer: View {
     @Binding var menu: PhoneMenu?
     let onVoice: () -> Void
     @Environment(ModelCatalog.self) private var catalog
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
     @ScaledMetric(relativeTo: .body) private var control: CGFloat = 44
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Ask anything", text: $model.draft, axis: .vertical)
-                .font(.title3)
-                .lineLimit(1...6)
-                .focused($isFocused)
+            ChatTextInput(text: $model.draft, isFocused: $isFocused)
                 .padding(.horizontal, 8)
                 .padding(.top, 8)
                 .onChange(of: isFocused) { _, focused in
@@ -33,9 +30,11 @@ struct PhoneComposer: View {
         .background(Color.phoneCard, in: .rect(cornerRadius: 32))
         .overlay(RoundedRectangle(cornerRadius: 32).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.08), radius: 16, y: 4)
+
     }
 
     private func toggle(_ target: PhoneMenu) {
+        isFocused = false
         menu = menu == target ? nil : target
     }
 }
@@ -104,7 +103,6 @@ private struct SendButton: View {
             }
         }
         .buttonStyle(.invertedCircle)
-        .animation(.snappy(duration: 0.2), value: model.canSend)
     }
 }
 #endif

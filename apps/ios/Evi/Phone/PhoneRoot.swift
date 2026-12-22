@@ -12,6 +12,11 @@ struct PhoneRoot: View {
 
     private let edgeZone: CGFloat = 30
 
+    private var chatOwnsKeyboardLayout: Bool {
+        if case .chat = store.selection { return !ui.isDrawerOpen }
+        return false
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let drawerWidth = ui.isSearching ? proxy.size.width : min(proxy.size.width * 0.84, 360)
@@ -47,6 +52,7 @@ struct PhoneRoot: View {
             }
             .background(Color.phoneDrawer)
         }
+        .ignoresSafeArea(.keyboard, edges: chatOwnsKeyboardLayout ? .bottom : [])
         .environment(ui)
         .overlay(alignment: .top) { notice }
         .animation(.smooth(duration: 0.3), value: ui.isDrawerOpen)

@@ -8,6 +8,9 @@ struct MenuRow: Identifiable {
     let systemImage: String
     var isSelected = false
     var isDestructive = false
+    var dismissOnTap = true
+    var isEnabled = true
+    var isLoading = false
     let action: () -> Void
 }
 
@@ -44,7 +47,7 @@ struct FloatingMenu: View {
                 }
                 ForEach(section.rows) { row in
                     FloatingMenuRow(row: row, iconInCircle: iconsInCircles) {
-                        dismiss()
+                        if row.dismissOnTap { dismiss() }
                         row.action()
                     }
                 }
@@ -61,11 +64,13 @@ private struct FloatingMenuRow: View {
     var body: some View {
         Button(action: tap) {
             HStack(spacing: 14) {
-                Image(systemName: row.systemImage)
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: iconInCircle ? 40 : 28, height: iconInCircle ? 40 : 28)
-                    .background(iconInCircle ? Color.phoneFill : Color.clear, in: .circle)
-                    .accessibilityHidden(true)
+                Group {
+                    if row.isLoading { ProgressView().controlSize(.small) }
+                    else { Image(systemName: row.systemImage).font(.system(size: 17, weight: .medium)) }
+                }
+                .frame(width: iconInCircle ? 40 : 28, height: iconInCircle ? 40 : 28)
+                .background(iconInCircle ? Color.phoneFill : Color.clear, in: .circle)
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
                         .font(.body.weight(.medium))
@@ -88,6 +93,7 @@ private struct FloatingMenuRow: View {
             .contentShape(.rect(cornerRadius: 22))
         }
         .buttonStyle(.plain)
+        .disabled(!row.isEnabled)
         .accessibilityAddTraits(row.isSelected ? .isSelected : [])
     }
 }

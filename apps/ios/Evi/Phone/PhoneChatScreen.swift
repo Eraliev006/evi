@@ -5,7 +5,7 @@ enum PhoneMenu: String {
     case model, attach, permissions
 }
 
-// The phone's chat: wordmark on top, suggestions and the composer at the bottom, menus that float above the composer.
+// The phone's chat: wordmark on top and the composer at the bottom, menus that float above the composer.
 struct PhoneChatScreen: View {
     let model: ChatModel
     @Environment(PhoneUIState.self) private var ui
@@ -31,12 +31,33 @@ struct PhoneChatScreen: View {
     }
 
     var body: some View {
+        ChatKeyboardDock(
+            content: chatContent.environment(ui).environment(catalog).environment(connectors).environment(store),
+            composer: composerContent.environment(catalog)
+        )
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .onChange(of: ui.isDrawerOpen) { _, isOpen in
+            if isOpen { menu = nil }
+        }
+        .sheet(isPresented: $isShowingConnectors) {
+            NavigationStack {
+                ConnectorsView(store: connectors)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { isShowingConnectors = false }
+                        }
+                    }
+            }
+        }
+    }
+
+    private var chatContent: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottomLeading) {
                 VStack(spacing: 0) {
                     PhoneHeader(model: model)
                     if model.isEmpty {
-                        PhoneEmptyState(onPick: pick)
+                        PhoneEmptyState()
                     } else {
                         MessageFeed(model: model)
                     }
@@ -54,42 +75,24 @@ struct PhoneChatScreen: View {
                 menuCard
                     .padding(.leading, 12)
                     .padding(.bottom, 10)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: menu)
             }
+        }
+    }
+
+    private var composerContent: some View {
+        VStack(spacing: 0) {
             if let approval = pendingApprovals.first {
                 PhoneApprovalCard(approval: approval, waiting: pendingApprovals.count - 1) { decision in
                     store.resolve(approval, with: decision)
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
             PhoneComposer(model: model, menu: $menu, onVoice: { ui.notify("Voice is coming soon") })
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
         }
-        .animation(.smooth(duration: 0.2), value: menu)
-        .animation(.smooth(duration: 0.25), value: pendingApprovals)
-        .onChange(of: ui.isDrawerOpen) { _, isOpen in
-            if isOpen { menu = nil }
-        }
-        .sheet(isPresented: $isShowingConnectors) {
-            NavigationStack {
-                ConnectorsView(store: connectors)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { isShowingConnectors = false }
-                        }
-                    }
-            }
-        }
-    }
-
-    // A suggestion sends at once, and whatever was typed in the field stays there.
-    private func pick(_ suggestion: String) {
-        let typed = model.draft
-        model.draft = suggestion
-        model.submit()
-        model.draft = typed
     }
 
     @ViewBuilder
@@ -139,10 +142,10 @@ struct PhoneChatScreen: View {
         if catalog.models.isEmpty {
             switch catalog.state {
             case .failed:
-                rows.append(MenuRow(id: "retry", title: "Couldn't load models", subtitle: "Tap to try again",
-                                    systemImage: "arrow.clockwise") { catalog.refresh() })
+                rows.append(MenuRow(id: "retry", title: "Couldn't load models", subtitle: catalog.errorMessage ?? "Tap to try again",
+                                    systemImage: "arrow.clockwise", dismissOnTap: false) { catalog.refresh() })
             case .loading:
-                rows.append(MenuRow(id: "loading", title: "Loading models…", systemImage: "hourglass") {})
+                rows.append(MenuRow(id: "loading", title: "Loading models…", systemImage: "hourglass", dismissOnTap: false, isEnabled: false, isLoading: true) {})
             default:
                 break
             }
@@ -215,48 +218,21 @@ private struct PhoneHeader: View {
 }
 
 private struct PhoneEmptyState: View {
-    let onPick: (String) -> Void
-
-    private let suggestions = [
-        "Explain how an agent loop works",
-        "Draft an X post about today's progress",
-        "Help me debug a NestJS error",
-    ]
-
     var body: some View {
-        // On a short screen (landscape, a small phone with the keyboard up) the big letter goes first.
-        ViewThatFits(in: .vertical) {
-            layout(showsMark: true)
-            layout(showsMark: false)
+        ScrollView {
+            Color.clear.frame(height: 1).frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func layout(showsMark: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Spacer(minLength: 0)
-            if showsMark {
-                Text("e")
-                    .font(.system(size: 120, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.quaternary)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 0)
-            }
-            ForEach(suggestions, id: \.self) { suggestion in
-                Button { onPick(suggestion) } label: {
-                    Text(suggestion)
-                        .font(.body)
-                        .multilineTextAlignment(.leading)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
-                        .background(Color.phoneFill, in: .rect(cornerRadius: 26))
-                        .contentShape(.rect(cornerRadius: 26))
-                }
-                .buttonStyle(.plain)
-            }
+        .contentShape(Rectangle())
+        .onTapGesture { Device.dismissKeyboard() }
+        .scrollBounceBehavior(.always)
+        .scrollDismissesKeyboard(.interactively)
+        .scrollIndicators(.hidden)
+        .overlay {
+            Text("e")
+                .font(.system(size: 120, weight: .heavy, design: .rounded))
+                .foregroundStyle(.quaternary)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
         }
     }
 }
