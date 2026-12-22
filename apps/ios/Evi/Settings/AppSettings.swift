@@ -28,8 +28,12 @@ final class AppSettings {
     static let defaultServerURL = "http://localhost:8080"
 
     var serverURL: String {
-        didSet { defaults.set(serverURL, forKey: Key.serverURL) }
+        didSet { defaults.set(serverURL, forKey: Key.serverURL); if Self.endpoint(oldValue) != Self.endpoint(serverURL) { authSession?.connectionChanged() } }
     }
+    var authURL: String {
+        didSet { defaults.set(authURL, forKey: "authURL"); if Self.endpoint(oldValue) != Self.endpoint(authURL) { authSession?.connectionChanged() } }
+    }
+    var authSession: AuthSession?
     // nil follows whatever the server calls its default.
     var defaultModel: String? {
         didSet { defaults.set(defaultModel, forKey: Key.defaultModel) }
@@ -52,6 +56,7 @@ final class AppSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         serverURL = defaults.string(forKey: Key.serverURL) ?? Self.defaultServerURL
+        authURL = defaults.string(forKey: "authURL") ?? "http://localhost:8081"
         defaultModel = defaults.string(forKey: Key.defaultModel)
         appearance = defaults.string(forKey: Key.appearance).flatMap(Appearance.init) ?? .system
         quickShortcut = defaults.string(forKey: Key.quickShortcut).flatMap(QuickShortcut.init) ?? .optionE
@@ -67,6 +72,14 @@ final class AppSettings {
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               url.host() != nil else { return nil }
         return url
+    }
+
+    static func endpoint(_ text: String) -> URL? {
+        guard let url = validURL(text), url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil else { return nil }
+        var value = url.absoluteString
+        while value.hasSuffix("/") { value.removeLast() }
+        return URL(string: value)
     }
 
     private enum Key {

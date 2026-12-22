@@ -184,18 +184,16 @@ struct PhoneSidebar: View {
         }
     }
 
-    // The account has no sign-in behind it yet (task AUTH-1), so the rows that depend on it only say so.
     @ViewBuilder
     private var accountMenu: some View {
         if isShowingAccount {
             FloatingMenu(sections: [
                 MenuSection(id: "account", rows: [
-                    MenuRow(id: "you", title: "You", subtitle: "Personal", systemImage: "person.crop.circle", isSelected: true) {},
+                    MenuRow(id: "you", title: "Account", subtitle: "Personal", systemImage: "person.crop.circle", isSelected: true) {},
                 ]),
                 MenuSection(id: "actions", rows: [
                     MenuRow(id: "settings", title: "Settings", systemImage: "gearshape") { isShowingSettings = true },
-                    MenuRow(id: "add", title: "Add account", systemImage: "person.crop.circle.badge.plus") { ui.notify("Accounts are coming soon") },
-                    MenuRow(id: "signout", title: "Sign out", systemImage: "rectangle.portrait.and.arrow.right", isDestructive: true) { ui.notify("Sign-in is coming soon") },
+                    MenuRow(id: "signout", title: "Sign out", systemImage: "rectangle.portrait.and.arrow.right", isDestructive: true) { Task { await store.settings.authSession?.logout() } },
                 ]),
             ], width: 260) { isShowingAccount = false }
             .padding(.leading, 16)

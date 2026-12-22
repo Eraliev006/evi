@@ -18,12 +18,14 @@ final class ChatStore {
     private(set) var approvals: [Approval] = []
     var selection: SidebarItem?
 
-    init(settings: AppSettings = AppSettings()) {
+    init(settings: AppSettings = AppSettings(), authentication: Bool = false) {
         self.settings = settings
+        if authentication { settings.authSession = AuthSession(settings: settings) }
         models = ModelCatalog(settings: settings)
         let first = ChatModel(settings: settings)
         chats = [first]
         selection = .chat(first.id)
+        settings.authSession?.onInvalidate = { [weak self] in self?.approvals = [] }
         #if DEBUG
         // Launch with `-EviDemoChat YES` for a ready conversation with a failed reply: screenshots, layout checks.
         if UserDefaults.standard.bool(forKey: "EviDemoChat") {

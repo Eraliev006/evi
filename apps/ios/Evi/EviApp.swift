@@ -8,7 +8,7 @@ struct EviApp: App {
     private var calendar: CalendarStore { appDelegate.calendar }
     private var connectors: ConnectorStore { appDelegate.connectors }
     #else
-    @State private var store = ChatStore()
+    @State private var store = ChatStore(authentication: true)
     @State private var calendar = CalendarStore()
     @State private var connectors = ConnectorStore()
     #endif
@@ -46,7 +46,7 @@ struct EviApp: App {
 
 #if os(macOS)
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let store = ChatStore()
+    let store = ChatStore(authentication: true)
     let calendar = CalendarStore()
     let connectors: ConnectorStore = {
         #if DEBUG

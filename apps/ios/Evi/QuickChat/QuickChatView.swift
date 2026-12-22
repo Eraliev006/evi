@@ -3,10 +3,21 @@ import SwiftUI
 
 struct QuickChatView: View {
     let model: ChatModel
+    var session: AuthSession? = nil
     let onClose: () -> Void
     let onOpenInApp: () -> Void
 
     var body: some View {
+        Group {
+            if let session, session.phase != .signedIn {
+                VStack(spacing: 16) {
+                    Text("Sign in to continue")
+                    Button("Open Evi", action: onOpenInApp)
+                }.padding(32).frame(width: 640)
+            } else { chatContent }
+        }
+    }
+    private var chatContent: some View {
         VStack(spacing: 0) {
             if !model.isEmpty {
                 MessageFeed(model: model)

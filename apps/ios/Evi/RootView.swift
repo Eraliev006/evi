@@ -8,6 +8,27 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        Group {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--auth-preview") || ProcessInfo.processInfo.environment["EVI_AUTH_PREVIEW"] != nil, let session = store.settings.authSession {
+                SignInView(session: session, settings: store.settings,
+                    previewCode: ProcessInfo.processInfo.arguments.contains("--auth-preview-code") || ProcessInfo.processInfo.environment["EVI_AUTH_PREVIEW"] == "code")
+            } else { gatedContent }
+            #else
+            gatedContent
+            #endif
+        }
+    }
+
+    private var gatedContent: some View {
+        Group {
+            if let session = store.settings.authSession {
+                SessionGate(session: session, settings: store.settings) { appContent }
+            } else { appContent }
+        }
+    }
+
+    @ViewBuilder private var appContent: some View {
         #if os(iOS)
         if Device.isPhone {
             PhoneRoot(store: store, calendar: calendar, connectors: connectors)
