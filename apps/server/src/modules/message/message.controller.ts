@@ -1,15 +1,26 @@
-import { BadRequestException, Body, Controller, Headers, Param, ParseUUIDPipe, Post, Req, UnauthorizedException, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, Headers, Param, ParseUUIDPipe, Post, Req, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { MessageService } from "./message.service.js";
 import { MessageRequestDto } from "./message.dto.js";
 import { IdempotencyKeySchema } from "@ev/contracts";
 import { SessionGuard } from "../auth/session.guard.js";
 
-import type { Message } from "@ev/contracts";
+import type { ChatMessagesResponse, Message } from "@ev/contracts";
 import type {SessionRequest} from "../auth/session.guard.js"
 
 @Controller("c/:chatId/messages")
 export class MessageController {
     constructor(private readonly messageService: MessageService) {}
+
+    @Get()
+    @Header("Cache-Control", "no-store")
+    @UseGuards(SessionGuard)
+    async getMessages(
+        @Req() request: SessionRequest,
+        @Param("chatId", ParseUUIDPipe) chatId: string,
+    ): Promise<ChatMessagesResponse> {
+        if (!request.auth) throw new UnauthorizedException();
+        return this.messageService.getMessages(request.auth.userId, chatId);
+    }
 
     @Post()
     @UseGuards(SessionGuard)

@@ -13,3 +13,5 @@ export {ModelResponseSchema} from "./model.js";
 export {CapabilitySchema} from "./model.js";
 export {ToolCallingSchema} from "./tool.js";
 export {ResponseCodeSchema, RequestCodeSchema, VerifyCodeRequestSchema, VerifyCodeResponseSchema, SessionResponseSchema} from './auth.js';
+export { ChatMessagesResponseSchema } from "./message.js";
+export type { ChatMessagesResponse } from "./message.js";

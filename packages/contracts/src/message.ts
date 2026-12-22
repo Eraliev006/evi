@@ -19,3 +19,5 @@ export const IdempotencyKeySchema = z.uuid();
 
 export type Message = z.infer<typeof MessageSchema>;
 export type SendMessageRequest = z.infer<typeof SendMessageSchema>;
+export const ChatMessagesResponseSchema = z.object({ messages: z.array(MessageSchema.extend({ id: z.uuid() })) });
+export type ChatMessagesResponse = z.infer<typeof ChatMessagesResponseSchema>;

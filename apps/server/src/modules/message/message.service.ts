@@ -1,5 +1,5 @@
-import { MessageSchema } from "@ev/contracts";
-import type { Message } from "@ev/contracts";
+import { ChatMessagesResponseSchema, MessageSchema } from "@ev/contracts";
+import type { ChatMessagesResponse, Message } from "@ev/contracts";
 import { BadRequestException, ConflictException, HttpException, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { config } from "../../config.js";
 import { runAgent } from "../../agent/loop.js";
@@ -23,6 +23,14 @@ export class MessageService {
         private readonly sendRequestRepository: SendRequestRepository,
         private readonly dbService: DbService,
     ) { }
+
+    async getMessages(userId: string, chatId: string): Promise<ChatMessagesResponse> {
+        await this.chatService.getOwnedChat(userId, chatId);
+        const rows = await this.repository.findByChatId(chatId);
+        return ChatMessagesResponseSchema.parse({
+            messages: rows.map(row => ({ id: row.id, role: row.role, content: row.content })),
+        });
+    }
 
     private async resolveExistingRequest(
         existing: SendRequestRecord,
