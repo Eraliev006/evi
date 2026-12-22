@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { DbService } from "../../db/db.service.js";
 import { chats } from "../../db/schema/index.js";
 import { and, eq } from "drizzle-orm";
-import type { Chat } from "../../db/schema/chat.js";
+import type { Chat as ChatRecord } from "../../db/schema/chat.js";
 
 
 @Injectable()
@@ -26,7 +26,7 @@ export class ChatRepository {
         return result.id
     }
 
-    async findOwnedById(userId: string, chatId: string): Promise<Chat | undefined> {
+    async findOwnedById(userId: string, chatId: string): Promise<ChatRecord | undefined> {
         const rows = await this.db
         .select()
         .from(chats)
@@ -38,4 +38,13 @@ export class ChatRepository {
     }
 
     async delete(chatId: string) {}
+
+    async getChatsByUserId(userId: string): Promise<ChatRecord[]> {
+        const rows = await this.db
+            .select()
+            .from(chats)
+            .where(eq(chats.userId, userId)
+        )
+        return rows
+    }
 }

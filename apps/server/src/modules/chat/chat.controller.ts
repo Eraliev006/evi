@@ -1,6 +1,10 @@
-import {Body, Controller, Post} from "@nestjs/common";
+import {Body, Controller, Get, Post, Req, UnauthorizedException, UseGuards} from "@nestjs/common";
 import {ChatCreateDto} from "./chat.dto.js";
 import {ChatService} from "./chat.service.js";
+import { SessionGuard } from "../auth/session.guard.js";
+
+import type {SessionRequest} from "../auth/session.guard.js"
+import type { CreateChatResponse, ResponseChats } from "@ev/contracts";
 
 @Controller("c")
 export class ChatController {
@@ -9,9 +13,24 @@ export class ChatController {
     ) {}
 
     @Post()
-    async create(@Body() body: ChatCreateDto) {
-        const userId = "dbac062a-2fa4-426d-ac70-66115ef621a2";
-        const id = await this.chatService.createChat(userId, body.title);
-        return { id };
+    @UseGuards(SessionGuard)
+    async create(
+        @Body() body: ChatCreateDto,
+        @Req() request: SessionRequest,
+    ): Promise<CreateChatResponse> {
+        if (!request.auth) {
+            throw new UnauthorizedException()
+        }
+        return this.chatService.createChat(request.auth.userId, body.title);
+    }
+    @Get()
+    @UseGuards(SessionGuard)
+    async getChats(
+        @Req() requests: SessionRequest
+    ): Promise<ResponseChats> {
+        if (!requests.auth) {
+            throw new UnauthorizedException()
+        }
+        return this.chatService.getChats(requests.auth.userId);
     }
 }
