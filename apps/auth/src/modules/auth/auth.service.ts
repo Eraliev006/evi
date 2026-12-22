@@ -1,16 +1,24 @@
 import { HttpException, HttpStatus, Injectable, InternalServerErrorException, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { EmailService } from "../email/email.service.js";
 import { EmailCodeRepository } from "./email-code.repository.js";
-import { randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import * as argon2 from "argon2";
 
-import type { ResponseCode } from "@ev/contracts";
+import { ResponseCodeSchema, VerifyCodeResponseSchema } from "@ev/contracts";
+import { DbService } from "../../db/db.service.js";
+import { UserRepository } from "./user.repository.js";
+import { SessionRepository } from "./session.repository.js";
+
+import type {VerifyCodeResponse, ResponseCode} from "@ev/contracts";
 
 @Injectable()
 export class AuthService {
     constructor(
         private readonly emailService: EmailService,
-        private readonly repository: EmailCodeRepository
+        private readonly repository: EmailCodeRepository,
+        private readonly dbService: DbService,
+        private readonly userRepository: UserRepository,
+        private readonly sessionRepository: SessionRepository,
     ) { }
 
     async requestCode(email: string): Promise<ResponseCode> {
@@ -27,10 +35,10 @@ export class AuthService {
             catch {
                 throw new ServiceUnavailableException()
             }
-            return {
-                "message": "Code request accepted",
-                "retryAfter": 60
-            }
+            return ResponseCodeSchema.parse({
+                message: "Code request accepted",
+                retryAfter: 60,
+            });
         } else {
             const existed = await this.repository.findByEmail(email)
             if (!existed) {
@@ -43,7 +51,7 @@ export class AuthService {
         }
     }
 
-    async verifyCode(code: string, email: string): Promise<void> {
+    async verifyCode(code: string, email: string): Promise<VerifyCodeResponse> {
         const existed = await this.repository.findByEmail(email)
 
         if (!existed) {
@@ -73,10 +81,35 @@ export class AuthService {
             }
             throw new UnauthorizedException("Invalid or expired code")
         }
-        const isUsed = await this.repository.tryConsume(existed.id, existed.version)
+        const db = this.dbService.getDb();
+        const sessionToken = randomBytes(32).toString("base64url");
+        const tokenHash = createHash("sha256")
+            .update(sessionToken)
+            .digest("hex");
 
-        if (!isUsed) {
-            throw new UnauthorizedException("Invalid or expired code")
-        }
+        const result = await db.transaction(async (tx) => {
+            const isUsed = await this.repository.tryConsume(existed.id, existed.version, tx)
+            if (!isUsed) {
+                throw new UnauthorizedException("Invalid or expired code")
+            }
+            const user = await this.userRepository.findOrCreateByEmail(email, tx);
+            const session = await this.sessionRepository.create({
+                userId: user.id,
+                tokenHash: tokenHash
+            }, tx)
+
+            return VerifyCodeResponseSchema.parse(
+                {
+                    sessionToken: sessionToken,
+                    user: {
+                        id: user.id,
+                        email: user.email
+                    },
+                    expiresAt: session.expiresAt.toISOString()
+                }
+            )
+        });
+
+        return result
     }
 }

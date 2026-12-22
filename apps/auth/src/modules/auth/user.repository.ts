@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { DbService } from "../../db/db.service.js";
+import { DbService, DbTransaction } from "../../db/db.service.js";
 import { users } from "../../db/schema/index.js";
 
 import type {User} from "../../db/schema/index.js";
@@ -12,8 +12,8 @@ export class UserRepository {
         this.db = dbService.getDb();
     }
 
-    async findOrCreateByEmail(email: string): Promise<User> {
-        const created = await this.db.insert(users)
+    async findOrCreateByEmail(email: string, tx: DbTransaction): Promise<User> {
+        const created = await tx.insert(users)
             .values({email: email})
             .onConflictDoNothing({
                 target: users.email,
@@ -25,7 +25,7 @@ export class UserRepository {
             return insertedUser;
         }
 
-        const rows = await this.db.select()
+        const rows = await tx.select()
             .from(users)
             .where(eq(users.email, email));
         const existingUser = rows.at(0);

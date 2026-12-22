@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { DbService } from "../../db/db.service.js";
+import { DbService, DbTransaction } from "../../db/db.service.js";
 import { emailCodes } from "../../db/schema/index.js";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 
@@ -67,8 +67,8 @@ export class EmailCodeRepository {
 
         return result.at(0)
     }
-    async tryConsume(id: string, version: number): Promise<EmailCode | undefined> {
-        const result = await this.db
+    async tryConsume(id: string, version: number, tx: DbTransaction): Promise<EmailCode | undefined> {
+        const result = await tx
             .update(emailCodes)
             .set({
                 isUsed: true

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, eq, gt, sql } from "drizzle-orm";
-import { DbService } from "../../db/db.service.js";
+import { DbService, DbTransaction } from "../../db/db.service.js";
 import { sessions } from "../../db/schema/session.js";
 import type { NewSession, Session } from "../../db/schema/session.js";
 
@@ -14,8 +14,8 @@ export class SessionRepository {
         this.db = dbService.getDb();
     }
 
-    async create(input: CreateSessionInput): Promise<Session> {
-        const rows = await this.db.insert(sessions).values({
+    async create(input: CreateSessionInput, tx: DbTransaction): Promise<Session> {
+        const rows = await tx.insert(sessions).values({
             userId: input.userId,
             tokenHash: input.tokenHash,
             createdAt: sql`now()`,
@@ -70,5 +70,21 @@ export class SessionRepository {
             .returning({ id: sessions.id });
 
         return rows.length;
+    }
+
+    async findActiveAndUpdateActivity(tokenHash: string): Promise<Session | undefined> {
+        const result = await this.db.update(sessions)
+            .set({
+                lastActivityAt: sql`now()`
+            })
+            .where(and(
+                eq(sessions.tokenHash, tokenHash),
+                eq(sessions.isRevoked, false),
+                gt(sessions.lastActivityAt, sql`now() - interval '7 days'`),
+                gt(sessions.expiresAt, sql`now()`),
+            ))
+            .returning()
+        
+        return result.at(0)
     }
 }
