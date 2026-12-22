@@ -3,7 +3,7 @@ import type { Tool } from "./tools/tools.js";
 import { config } from "../config.js";
 import { chat } from "./providers/ollama.js";
 
-export async function runAgent(messages: Message[], model: string, tools: Tool[]) {
+export async function runAgent(messages: Message[], model: string, tools: Tool[]): Promise<Message[]> {
     const history = [...messages];;
     const newMessages: Message[] = [];
 
