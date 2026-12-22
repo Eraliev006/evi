@@ -13,6 +13,7 @@ const port = process.env.PORT || 8080;
 const workspacePath = required("WORKSPACE_PATH")
 const agentMaxStep = process.env.AGENT_MAX_STEP || 10;
 const databaseUrl = required("DATABASE_URL")
+const authUrl = required("AUTH_URL")
 
 export const config = {
     ollamaUrl: ollamaUrl,
@@ -20,5 +21,6 @@ export const config = {
     port: Number(port),
     workspacePath: workspacePath,
     agentMaxStep: Number(agentMaxStep),
-    dbUrl: databaseUrl
+    dbUrl: databaseUrl,
+    authUrl: authUrl,
 }
