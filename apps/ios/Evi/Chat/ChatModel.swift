@@ -40,6 +40,43 @@ final class ChatModel: Identifiable {
         settings.authSession?.register(self)
     }
 
+    private var savedTitle: String?
+    private(set) var needsHistory = false
+    private(set) var isLoadingHistory = false
+    private(set) var historyError: String?
+
+    convenience init(settings: AppSettings, saved: ChatClient.SavedChat, serverURL: URL) {
+        self.init(settings: settings)
+        serverChatId = saved.id.uuidString
+        chatServerURL = serverURL
+        savedTitle = saved.title
+        needsHistory = true
+    }
+
+    func loadHistory(transport: URLSession = .shared) async {
+        guard needsHistory, !isLoadingHistory, let serverChatId, let chatServerURL else { return }
+        let generation = generation
+        isLoadingHistory = true
+        historyError = nil
+        defer { isLoadingHistory = false }
+        do {
+            var historyClient = try client(for: chatServerURL)
+            historyClient.session = transport
+            let rows = try await historyClient.history(chatID: serverChatId)
+            try Task.checkCancellation()
+            guard generation == self.generation else { return }
+            messages = rows.map { row in
+                var message = Message(role: row.role, content: row.content)
+                message.id = row.id
+                return message
+            }
+            needsHistory = false
+        } catch {
+            guard generation == self.generation, !Task.isCancelled else { return }
+            historyError = error.localizedDescription
+        }
+    }
+
     func resetAccount(keepingDraft: Bool) {
         if keepingDraft, draft.isEmpty, pendingSend != nil {
             draft = pendingSend?.messages.last(where: { $0.role == .user })?.content ?? ""
@@ -63,17 +100,17 @@ final class ChatModel: Identifiable {
     var errorText: String? { failure?.title }
 
     var title: String {
-        guard let first = messages.first(where: { $0.role == .user }) else { return "New chat" }
+        guard let first = messages.first(where: { $0.role == .user }) else { return savedTitle ?? "New chat" }
         let text = first.content
         return text.count > 40 ? String(text.prefix(40)) + "…" : text
     }
 
     var isEmpty: Bool {
-        messages.isEmpty && !isThinking && failure == nil
+        serverChatId == nil && messages.isEmpty && !isThinking && failure == nil
     }
 
     var canSend: Bool {
-        (settings.authSession == nil || settings.authSession?.phase == .signedIn) && !isThinking && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !needsHistory && !isLoadingHistory && (settings.authSession == nil || settings.authSession?.phase == .signedIn) && !isThinking && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var lastReplyID: UUID? {

@@ -136,6 +136,30 @@ struct ChatClient {
         }
     }
 
+    struct SavedChat: Decodable {
+        let id: UUID
+        let title: String
+    }
+    private struct ChatList: Decodable { let chats: [SavedChat] }
+    struct SavedMessage: Decodable {
+        let id: UUID
+        let role: Message.Role
+        let content: String
+    }
+    private struct History: Decodable { let messages: [SavedMessage] }
+
+    func chats() async throws -> [SavedChat] {
+        var request = URLRequest(url: baseURL.appending(path: "c"))
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return try JSONDecoder().decode(ChatList.self, from: await load(request, model: nil)).chats
+    }
+
+    func history(chatID: String) async throws -> [SavedMessage] {
+        var request = URLRequest(url: baseURL.appending(path: "c").appending(path: chatID).appending(path: "messages"))
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return try JSONDecoder().decode(History.self, from: await load(request, model: nil)).messages
+    }
+
     func models() async throws -> ModelList {
         var request = URLRequest(url: baseURL.appending(path: "models"))
         request.timeoutInterval = 5

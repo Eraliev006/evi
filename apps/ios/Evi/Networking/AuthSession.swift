@@ -63,7 +63,7 @@ struct KeychainSessionStorage: SessionStorage {
     @ObservationIgnored private var operation = UUID()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var models: [WeakChat] = []
-    @ObservationIgnored var onInvalidate: (() -> Void)?
+    @ObservationIgnored var onInvalidate: ((Bool) -> Void)?
     private struct WeakChat { weak var value: ChatModel? }
 
     init(settings: AppSettings, storage: any SessionStorage = KeychainSessionStorage(), transport: URLSession = .shared) {
@@ -142,7 +142,7 @@ struct KeychainSessionStorage: SessionStorage {
     }
     private func invalidateModels(keepingDraft: Bool) {
         models.forEach { $0.value?.resetAccount(keepingDraft: keepingDraft) }
-        onInvalidate?(); revision = UUID()
+        onInvalidate?(keepingDraft); revision = UUID()
     }
     func connectionChanged() {
         operation = UUID(); credential = nil; previousUser = nil; started = true

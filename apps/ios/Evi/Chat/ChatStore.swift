@@ -9,7 +9,7 @@ enum SidebarItem: Hashable {
     case chat(UUID)
 }
 
-// Chats live in memory for now; MongoDB history comes with task 3.3.
+// Local drafts coexist with lazily loaded server conversations.
 @Observable
 final class ChatStore {
     let settings: AppSettings
@@ -25,7 +25,17 @@ final class ChatStore {
         let first = ChatModel(settings: settings)
         chats = [first]
         selection = .chat(first.id)
-        settings.authSession?.onInvalidate = { [weak self] in self?.approvals = [] }
+        settings.authSession?.onInvalidate = { [weak self] keepingDraft in
+            guard let self else { return }
+            self.approvals = []
+            self.listOperation = UUID()
+            self.isLoadingChats = false
+            self.chatsError = nil
+            if !keepingDraft {
+                self.chats = [ChatModel(settings: self.settings)]
+                self.selection = .chat(self.chats[0].id)
+            }
+        }
         #if DEBUG
         // Launch with `-EviDemoChat YES` for a ready conversation with a failed reply: screenshots, layout checks.
         if UserDefaults.standard.bool(forKey: "EviDemoChat") {
@@ -46,6 +56,38 @@ final class ChatStore {
                                   reason: "Evi wants to publish your commits.", directory: "~/evi-workspace")]
         }
         #endif
+    }
+
+    private var listOperation = UUID()
+    private(set) var isLoadingChats = false
+    private(set) var chatsError: String?
+
+    func refreshChats(transport: URLSession = .shared) async {
+        guard let session = settings.authSession, session.phase == .signedIn,
+              let url = AppSettings.endpoint(settings.serverURL) else { return }
+        let operation = UUID()
+        listOperation = operation
+        isLoadingChats = true
+        chatsError = nil
+        defer { if operation == listOperation { isLoadingChats = false } }
+        do {
+            let credential = try session.grant(for: url)
+            let client = ChatClient(baseURL: url, credential: credential, authSession: session, session: transport)
+            let saved = try await client.chats()
+            try Task.checkCancellation()
+            guard operation == listOperation, session.phase == .signedIn else { return }
+            let remote = saved.map { saved in
+                chats.first { $0.serverChatId?.lowercased() == saved.id.uuidString.lowercased() }
+                    ?? ChatModel(settings: settings, saved: saved, serverURL: url)
+            }
+            let retained = chats.filter { chat in
+                !remote.contains { $0.id == chat.id }
+            }
+            chats = retained + remote
+        } catch {
+            guard operation == listOperation, !Task.isCancelled else { return }
+            chatsError = error.localizedDescription
+        }
     }
 
     func chat(id: UUID) -> ChatModel? {

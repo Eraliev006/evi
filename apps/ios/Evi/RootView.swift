@@ -18,6 +18,31 @@ struct RootView: View {
             gatedContent
             #endif
         }
+        .task(id: "\(store.settings.authSession?.revision.uuidString ?? "")-\(String(describing: store.settings.authSession?.phase))") { await store.refreshChats() }
+        .task(id: store.selection) {
+            if case .chat(let id) = store.selection { await store.chat(id: id)?.loadHistory() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await store.refreshChats() } }
+        }
+        .overlay(alignment: .top) {
+            if store.isLoadingChats { ProgressView("Loading chats…") }
+            if let error = store.chatsError {
+                HStack {
+                    Text("Couldn't load chats: \(error)").font(.caption)
+                    Button("Retry") { Task { await store.refreshChats() } }
+                }.padding().background(.regularMaterial)
+            }
+            if case .chat(let id) = store.selection, let chat = store.chat(id: id) {
+                if chat.isLoadingHistory { ProgressView("Loading messages…") }
+                if let error = chat.historyError {
+                    HStack {
+                        Text("Couldn't load messages: \(error)").font(.caption)
+                        Button("Retry") { Task { await chat.loadHistory() } }
+                    }.padding().background(.regularMaterial)
+                }
+            }
+        }
     }
 
     private var gatedContent: some View {
