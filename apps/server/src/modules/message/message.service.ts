@@ -1,3 +1,4 @@
+import { MessageSchema } from "@ev/contracts";
 import type { Message } from "@ev/contracts";
 import { BadRequestException, ConflictException, HttpException, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { config } from "../../config.js";
@@ -9,8 +10,9 @@ import { ChatService } from "../chat/chat.service.js";
 import { MessageRepository } from "./message.repository.js";
 import { createHash } from "node:crypto";
 import { SendRequestRepository } from "./send-request.repository.js";
-import { DbService, DbTransaction } from "../../db/db.service.js";
-import { SendRequestRecord } from "../../db/schema/send-request.js";
+import { DbService } from "../../db/db.service.js";
+import type { DbTransaction } from "../../db/db.service.js";
+import type { SendRequestRecord } from "../../db/schema/send-request.js";
 
 @Injectable()
 export class MessageService {
@@ -62,13 +64,13 @@ export class MessageService {
             throw new Error("Completed request has no valid assistant message");
         }
 
-        return {
+        return MessageSchema.parse({
             role: "assistant",
             content: assistant.content,
-        };
+        });
     }
 
-    async reply(messages: Message[], chatId: string, idempotencyKey: string, model?: string): Promise<Message> {
+    async reply(messages: Message[], chatId: string, idempotencyKey: string,userId: string, model?: string): Promise<Message> {
         const payload = JSON.stringify({
             messages,
             model: model ?? null,
@@ -79,7 +81,7 @@ export class MessageService {
             .digest("hex");
 
         await this.chatService.getOwnedChat(
-            "dbac062a-2fa4-426d-ac70-66115ef621a2", chatId
+            userId, chatId
         )
 
         const lastMessage = messages.at(-1);
@@ -146,11 +148,12 @@ export class MessageService {
                 if (!lastAnswer) {
                     throw new Error("Agent returned no messages")
                 }
+                const reply = MessageSchema.parse(lastAnswer);
                 await db.transaction(async (tx) => {
                     const assistant = await this.repository.create({
                         chatId,
                         role: "assistant",
-                        content: lastAnswer.content,
+                        content: reply.content,
                     }, tx);
 
                     await this.sendRequestRepository.complete(
@@ -160,7 +163,7 @@ export class MessageService {
                     );
                 });
 
-                return lastAnswer;
+                return reply;
             } catch (error) {
                 let status = 500;
                 let code = "generation_failed";

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { DbService } from "../../db/db.service.js";
-import { MessageRecord, messages, NewMessageRecord } from "../../db/schema/message.js";
+import { messages } from "../../db/schema/message.js";
+import type { MessageRecord, NewMessageRecord } from "../../db/schema/message.js";
 import { eq } from "drizzle-orm";
 import type { DbTransaction } from "../../db/db.service.js";
 

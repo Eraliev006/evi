@@ -35,7 +35,7 @@ export class SendRequestRepository {
         requestId: string,
         messageId: string,
         tx: DbTransaction,
-    ) {
+    ): Promise<void> {
         await tx.update(sendRequests)
         .set({userMessageId: messageId})
         .where(eq(sendRequests.id, requestId))
@@ -45,7 +45,7 @@ export class SendRequestRepository {
         requestId: string,
         assistantMessageId: string,
         tx: DbTransaction
-    ) {
+    ): Promise<void> {
         await tx.update(sendRequests)
         .set({
             "status": "completed",
@@ -58,7 +58,7 @@ export class SendRequestRepository {
         errorCode: string,
         errorMsg: string,
         errorStatus: number,
-    ) {
+    ): Promise<void> {
         await this.db.update(sendRequests)
             .set({
                 status: 'failed',

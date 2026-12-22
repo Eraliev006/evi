@@ -1,19 +1,28 @@
-import { BadRequestException, Body, Controller, Headers, Param, ParseUUIDPipe, Post } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Headers, Param, ParseUUIDPipe, Post, Req, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { MessageService } from "./message.service.js";
 import { MessageRequestDto } from "./message.dto.js";
 import { IdempotencyKeySchema } from "@ev/contracts";
+import { SessionGuard } from "../auth/session.guard.js";
 
+import type { Message } from "@ev/contracts";
+import type {SessionRequest} from "../auth/session.guard.js"
 
 @Controller("c/:chatId/messages")
 export class MessageController {
     constructor(private readonly messageService: MessageService) {}
 
     @Post()
+    @UseGuards(SessionGuard)
     async send(
+        @Req() request: SessionRequest,
         @Param("chatId", ParseUUIDPipe) chatId: string,
         @Body() body: MessageRequestDto,
         @Headers('idempotency-key') idempotencyKey: string | undefined
-    ) {
+    ): Promise<Message> {
+        if (!request.auth) {
+            throw new UnauthorizedException()
+        }
+
         const parsedKey = IdempotencyKeySchema.safeParse(idempotencyKey);
 
         if (!parsedKey.success) {
@@ -23,7 +32,8 @@ export class MessageController {
             body.messages,
             chatId,
             parsedKey.data,
-            body.model
+            request.auth.userId,
+            body.model,
         );
     }
 }
