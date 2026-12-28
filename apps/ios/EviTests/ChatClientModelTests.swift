@@ -45,6 +45,15 @@ import Testing
         #expect(request.httpMethod == "GET")
     }
 
+    @Test func decodesModelWithoutContextLength() async throws {
+        let (client, _) = try client(200, """
+        {"models":[{"id":"local","name":"local","capabilities":[],"contextLength":null}],"defaultModel":"local"}
+        """)
+        let list = try await client.models()
+        let model = try #require(list.models.first)
+        #expect(model.contextLength == nil)
+    }
+
     @Test func sendsChosenModel() async throws {
         let host = StubURLProtocol.serve { [reply] _ in (200, reply) }
         let client = ChatClient(baseURL: try #require(URL(string: "http://\(host)")))

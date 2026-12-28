@@ -3,7 +3,6 @@ import type { ChatMessagesResponse, Message } from "@ev/contracts";
 import { BadRequestException, ConflictException, HttpException, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { config } from "../../config.js";
 import { runAgent } from "../../agent/loop.js";
-import { readFileTool } from "../../agent/tools/read-file.js";
 import { OllamaError } from "../../agent/providers/ollama.errors.js";
 import { ModelService } from "../model/model.service.js";
 import { ChatService } from "../chat/chat.service.js";
@@ -43,7 +42,9 @@ export class MessageService {
         }
 
         if (existing.status === "processing") {
-            throw new ConflictException("Request is still processing");
+            const recovered = await this.sendRequestRepository.expireAbandoned(existing.id);
+            if (!recovered) throw new ConflictException("Request is still processing");
+            return this.resolveExistingRequest(recovered, requestHash);
         }
 
         if (existing.status === "failed") {
@@ -78,7 +79,9 @@ export class MessageService {
         });
     }
 
-    async reply(messages: Message[], chatId: string, idempotencyKey: string,userId: string, model?: string): Promise<Message> {
+    private activeGenerations = 0;
+
+    async reply(messages: Message[], chatId: string, idempotencyKey: string, userId: string, model?: string): Promise<Message> {
         const payload = JSON.stringify({
             messages,
             model: model ?? null,
@@ -107,6 +110,21 @@ export class MessageService {
             return this.resolveExistingRequest(existing, requestHash);
         }
 
+        if (this.activeGenerations >= 2) {
+            throw new HttpException("Model busy. Retry later.", 429);
+        }
+        this.activeGenerations++;
+        try {
+            return await this.generate(messages, lastMessage.content, chatId, idempotencyKey, requestHash, model);
+        } finally {
+            this.activeGenerations--;
+        }
+    }
+
+    private async generate(
+        messages: Message[], content: string, chatId: string, idempotencyKey: string,
+        requestHash: string, model?: string,
+    ): Promise<Message> {
         const finalModel = model ?? config.ollamaModel;
         const response = await this.modelService.getModels();
         const db = this.dbService.getDb();
@@ -125,7 +143,7 @@ export class MessageService {
                 const userMessage = await this.repository.create({
                     chatId,
                     role: "user",
-                    content: lastMessage.content,
+                    content,
                 }, tx);
 
                 await this.sendRequestRepository.attachUserMessage(
@@ -151,7 +169,7 @@ export class MessageService {
             }
 
             try {
-                const answers = await runAgent(messages, finalModel, [readFileTool]);
+                const answers = await runAgent(messages, finalModel, []);
                 const lastAnswer = answers.at(-1)
                 if (!lastAnswer) {
                     throw new Error("Agent returned no messages")

@@ -9,8 +9,12 @@ export const  MessageSchema = z.object({
     toolCallId: z.string().optional(),
 });
 
+const ChatInputSchema = MessageSchema.pick({ role: true, content: true }).extend({
+    role: z.enum(["user", "assistant"]),
+}).strict();
+
 export const SendMessageSchema = z.object({
-    messages: z.array(MessageSchema).min(1),
+    messages: z.array(ChatInputSchema).min(1),
     model: z.string().nonempty().optional()
 });
 

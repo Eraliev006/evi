@@ -7,7 +7,7 @@ import type {
     NewSendRequestRecord,
     SendRequestRecord,
 } from "../../db/schema/send-request.js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 
 @Injectable()
 export class SendRequestRepository {
@@ -46,11 +46,29 @@ export class SendRequestRepository {
         assistantMessageId: string,
         tx: DbTransaction
     ): Promise<void> {
-        await tx.update(sendRequests)
-        .set({
-            "status": "completed",
-            assistantMessageId,
-        }).where(eq(sendRequests.id, requestId))
+        const rows = await tx.update(sendRequests)
+            .set({ status: "completed", assistantMessageId })
+            .where(and(eq(sendRequests.id, requestId), eq(sendRequests.status, "processing")))
+            .returning({ id: sendRequests.id });
+        if (!rows.length) throw new Error("Send request is no longer active");
+    }
+
+    // A retry can close an interrupted send well after the 150-second generation deadline.
+    async expireAbandoned(id: string): Promise<SendRequestRecord | undefined> {
+        const rows = await this.db.update(sendRequests)
+            .set({
+                status: "failed",
+                errorCode: "generation_failed",
+                errorMessage: "Generation was interrupted",
+                errorStatus: 503,
+            })
+            .where(and(
+                eq(sendRequests.id, id),
+                eq(sendRequests.status, "processing"),
+                lt(sendRequests.createdAt, sql`now() - interval '10 minutes'`),
+            ))
+            .returning();
+        return rows.at(0);
     }
 
     async fail(

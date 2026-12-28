@@ -2,7 +2,8 @@ import { Injectable } from "@nestjs/common";
 import { DbService } from "../../db/db.service.js";
 import { messages } from "../../db/schema/message.js";
 import type { MessageRecord, NewMessageRecord } from "../../db/schema/message.js";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { chats } from "../../db/schema/chat.js";
 import type { DbTransaction } from "../../db/db.service.js";
 
 @Injectable()
@@ -23,6 +24,9 @@ export class MessageRepository {
             throw new Error("Message was not created");
         }
 
+        await tx.update(chats)
+            .set({ updatedAt: sql`greatest(${chats.updatedAt}, now())` })
+            .where(eq(chats.id, created.chatId));
         return created;
     }
     async findByChatId(chatId: string, ): Promise<MessageRecord[]> {

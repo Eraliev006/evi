@@ -88,7 +88,7 @@ struct PhoneChatScreen: View {
                     systemImage: "sparkles", isSelected: model.model == nil) { model.model = nil },
         ]
         rows += catalog.models.map { server in
-            MenuRow(id: server.id, title: server.name, subtitle: "\(server.contextLength / 1000)K context",
+            MenuRow(id: server.id, title: server.name, subtitle: server.contextLength.map { "\($0.formatted()) tokens" },
                     systemImage: "cpu", isSelected: model.model == server.id) { model.model = server.id }
         }
         if let chosen = model.model, catalog.isMissing(chosen) {

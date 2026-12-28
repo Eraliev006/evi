@@ -10,7 +10,7 @@ export class AuthClientService {
         let response: Response;
         try {
             response = await fetch(
-                new URL("/auth/session", config.authUrl),
+                config.authUrl + "/auth/session",
                 {
                     method: "GET",
                     headers: {
