@@ -1,53 +1,32 @@
 #if os(iOS)
 import SwiftUI
 
-enum PhoneMenu: String {
-    case model, attach, permissions
-}
-
 // The phone's chat: wordmark on top and the composer at the bottom, menus that float above the composer.
 struct PhoneChatScreen: View {
     let model: ChatModel
     @Environment(PhoneUIState.self) private var ui
     @Environment(ModelCatalog.self) private var catalog
-    @Environment(ConnectorStore.self) private var connectors
     @Environment(ChatStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var menu: PhoneMenu? = Self.initialMenu
-    @State private var isShowingConnectors = false
+    #if DEBUG
+    @State private var showsModels = UserDefaults.standard.string(forKey: "EviPhoneMenu") == "model"
+    #else
+    @State private var showsModels = false
+    #endif
 
     // A request without a chat id waits in whichever chat is open.
     private var pendingApprovals: [Approval] {
         store.approvals.filter { $0.chatID == nil || $0.chatID == model.id }
     }
 
-    private static var initialMenu: PhoneMenu? {
-        #if DEBUG
-        // `-EviPhoneMenu model|attach|permissions` opens that menu on launch, for screenshots.
-        UserDefaults.standard.string(forKey: "EviPhoneMenu").flatMap(PhoneMenu.init(rawValue:))
-        #else
-        nil
-        #endif
-    }
-
     var body: some View {
         ChatKeyboardDock(
-            content: chatContent.environment(ui).environment(catalog).environment(connectors).environment(store),
+            content: chatContent.environment(ui).environment(catalog).environment(store),
             composer: composerContent.environment(catalog)
         )
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .onChange(of: ui.isDrawerOpen) { _, isOpen in
-            if isOpen { menu = nil }
-        }
-        .sheet(isPresented: $isShowingConnectors) {
-            NavigationStack {
-                ConnectorsView(store: connectors)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { isShowingConnectors = false }
-                        }
-                    }
-            }
+            if isOpen { showsModels = false }
         }
     }
 
@@ -63,11 +42,11 @@ struct PhoneChatScreen: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                if menu != nil {
+                if showsModels {
                     Rectangle()
                         .fill(.ultraThinMaterial)
                         .ignoresSafeArea()
-                        .onTapGesture { menu = nil }
+                        .onTapGesture { showsModels = false }
                         .accessibilityLabel("Close menu")
                         .accessibilityAddTraits(.isButton)
                         .transition(.opacity)
@@ -75,7 +54,7 @@ struct PhoneChatScreen: View {
                 menuCard
                     .padding(.leading, 12)
                     .padding(.bottom, 10)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: menu)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showsModels)
             }
         }
     }
@@ -89,7 +68,7 @@ struct PhoneChatScreen: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
             }
-            PhoneComposer(model: model, menu: $menu, onVoice: { ui.notify("Voice is coming soon") })
+            PhoneComposer(model: model, showsModels: $showsModels)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
         }
@@ -97,32 +76,9 @@ struct PhoneChatScreen: View {
 
     @ViewBuilder
     private var menuCard: some View {
-        if let open = menu {
-            FloatingMenu(sections: sections(for: open), iconsInCircles: open == .attach) { menu = nil }
+        if showsModels {
+            FloatingMenu(sections: [MenuSection(id: "models", rows: modelRows)]) { showsModels = false }
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity))
-        }
-    }
-
-    private func sections(for menu: PhoneMenu) -> [MenuSection] {
-        switch menu {
-        case .attach:
-            [
-                MenuSection(id: "media", rows: [
-                    MenuRow(id: "camera", title: "Camera", systemImage: "camera") { ui.notify("Camera is coming soon") },
-                    MenuRow(id: "photos", title: "Photo or Video", systemImage: "photo.on.rectangle") { ui.notify("Photos are coming soon") },
-                    MenuRow(id: "files", title: "Files", systemImage: "doc") { ui.notify("Files are coming soon") },
-                ]),
-                MenuSection(id: "tools", rows: [
-                    MenuRow(id: "connectors", title: "Connectors", systemImage: "puzzlepiece.extension") { isShowingConnectors = true },
-                ]),
-            ]
-        case .model:
-            [MenuSection(id: "models", rows: modelRows)]
-        case .permissions:
-            [MenuSection(id: "modes", rows: PermissionMode.allCases.map { mode in
-                MenuRow(id: mode.rawValue, title: mode.rawValue, subtitle: mode.summary,
-                        systemImage: mode.systemImage, isSelected: model.mode == mode) { model.mode = mode }
-            })]
         }
     }
 
@@ -154,24 +110,6 @@ struct PhoneChatScreen: View {
     }
 }
 
-extension PermissionMode {
-    var summary: String {
-        switch self {
-        case .ask: "Evi asks before every action"
-        case .acceptEdits: "Evi edits files without asking"
-        case .readOnly: "Evi can only read"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .ask: "hand.raised"
-        case .acceptEdits: "pencil"
-        case .readOnly: "eye"
-        }
-    }
-}
-
 private struct PhoneHeader: View {
     let model: ChatModel
     @Environment(PhoneUIState.self) private var ui
@@ -196,21 +134,6 @@ private struct PhoneHeader: View {
                     .foregroundStyle(.primary)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(.rect)
-                Menu {
-                    Button("Share conversation", systemImage: "square.and.arrow.up") {
-                        ui.notify("Sharing is coming soon")
-                    }
-                    Button("Delete conversation", systemImage: "trash", role: .destructive) {
-                        store.delete(model)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.title3)
-                        .foregroundStyle(.primary)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(.rect)
-                }
-                .accessibilityLabel("Conversation options")
             }
         }
         .padding(.horizontal, 20)

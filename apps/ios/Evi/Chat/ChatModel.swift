@@ -1,14 +1,6 @@
 import Foundation
 import Observation
 
-enum PermissionMode: String, CaseIterable, Identifiable {
-    case ask = "Ask first"
-    case acceptEdits = "Accept edits"
-    case readOnly = "Read only"
-
-    var id: Self { self }
-}
-
 @Observable
 final class ChatModel: Identifiable {
     let id = UUID()
@@ -20,7 +12,6 @@ final class ChatModel: Identifiable {
     var draft = ""
     // A model id from the server, or nil to leave the choice to it.
     var model: String?
-    var mode: PermissionMode = .ask
 
     // The chat's id on the server, as the server returned it. `id` above is only for the UI and never leaves the app.
     // Nil until the first message goes out; once set, it is the only chat this conversation talks to.

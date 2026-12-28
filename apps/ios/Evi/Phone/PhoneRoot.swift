@@ -4,18 +4,11 @@ import SwiftUI
 // The phone shell: the screen fills the display, and the menu slides in underneath it.
 struct PhoneRoot: View {
     let store: ChatStore
-    let calendar: CalendarStore
-    let connectors: ConnectorStore
     @State private var ui = PhoneUIState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var dragX: CGFloat = 0
 
     private let edgeZone: CGFloat = 30
-
-    private var chatOwnsKeyboardLayout: Bool {
-        if case .chat = store.selection { return !ui.isDrawerOpen }
-        return false
-    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -28,7 +21,7 @@ struct PhoneRoot: View {
                     .frame(maxHeight: .infinity)
                     .accessibilityHidden(!ui.isDrawerOpen)
                 ZStack {
-                    PhoneScreen(store: store, calendar: calendar, connectors: connectors)
+                    PhoneScreen(store: store)
                         .allowsHitTesting(!ui.isDrawerOpen)
                         .accessibilityHidden(ui.isDrawerOpen)
                     if ui.isDrawerOpen {
@@ -52,14 +45,12 @@ struct PhoneRoot: View {
             }
             .background(Color.phoneDrawer)
         }
-        .ignoresSafeArea(.keyboard, edges: chatOwnsKeyboardLayout ? .bottom : [])
+        .ignoresSafeArea(.keyboard, edges: ui.isDrawerOpen ? [] : .bottom)
         .environment(ui)
-        .overlay(alignment: .top) { notice }
         .animation(.smooth(duration: 0.3), value: ui.isDrawerOpen)
         .animation(.smooth(duration: 0.3), value: ui.isSearching)
         // A drag that is let go below the threshold snaps back instead of jumping.
         .animation(.smooth(duration: 0.25), value: dragX == 0)
-        .animation(.smooth(duration: 0.25), value: ui.notice)
         .onChange(of: ui.isDrawerOpen) { _, isOpen in
             if isOpen { Device.dismissKeyboard() }
         }
@@ -96,86 +87,28 @@ struct PhoneRoot: View {
                 }
             }
     }
-
-    @ViewBuilder
-    private var notice: some View {
-        if let text = ui.notice {
-            Text(text)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(.regularMaterial, in: .capsule)
-                .overlay(Capsule().strokeBorder(.separator))
-                .shadow(color: .black.opacity(0.1), radius: 10, y: 3)
-                .padding(.top, 8)
-                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-        }
-    }
 }
 
 private struct PhoneScreen: View {
     let store: ChatStore
-    let calendar: CalendarStore
-    let connectors: ConnectorStore
 
     var body: some View {
-        switch store.selection {
-        case .chat(let id):
-            if let chat = store.chat(id: id) {
-                ChatView(model: chat).id(chat.id)
-            } else {
-                pickAChat
+        if let chat = store.selectedChat {
+            ChatView(model: chat).id(chat.id)
+        } else {
+            ContentUnavailableView {
+                Label("Pick a chat", systemImage: "bubble.left.and.bubble.right")
+            } actions: {
+                Button("New chat", action: store.newChat)
             }
-        case .calendar:
-            PhoneSection(title: "Calendar") { CalendarView(store: calendar) }
-        case .connectors:
-            PhoneSection(title: "Connectors") { ConnectorsView(store: connectors) }
-        case .agents:
-            PhoneSection(title: "Agents") { PhoneAgentsView() }
-        case .knowledge:
-            PhoneSection(title: "Knowledge") {
-                ComingSoon(title: "Knowledge", systemImage: "books.vertical",
-                           text: "Notes, articles and screenshots Evi can search and cite.")
-            }
-        case nil:
-            pickAChat
-        }
-    }
-
-    private var pickAChat: some View {
-        PhoneSection(title: "Evi") {
-            ComingSoon(title: "Pick a chat", systemImage: "bubble.left.and.bubble.right",
-                       text: "Open the menu to choose one or start a new chat.")
-        }
-    }
-}
-
-// Any screen that isn't a chat: a navigation bar with the menu button where the chat has its wordmark.
-private struct PhoneSection<Content: View>: View {
-    let title: LocalizedStringKey
-    @ViewBuilder let content: Content
-    @Environment(PhoneUIState.self) private var ui
-
-    var body: some View {
-        NavigationStack {
-            content
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Menu", systemImage: "line.3.horizontal") { ui.isDrawerOpen = true }
-                    }
-                }
         }
     }
 }
 
 #Preview {
     let store = ChatStore()
-    let connectors = ConnectorStore()
-    PhoneRoot(store: store, calendar: CalendarStore(), connectors: connectors)
+    PhoneRoot(store: store)
         .environment(store)
         .environment(store.models)
-        .environment(connectors)
 }
 #endif

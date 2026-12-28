@@ -1,14 +1,6 @@
 import Foundation
 import Observation
 
-enum SidebarItem: Hashable {
-    case agents
-    case calendar
-    case connectors
-    case knowledge
-    case chat(UUID)
-}
-
 // Local drafts coexist with lazily loaded server conversations.
 @Observable
 final class ChatStore {
@@ -16,7 +8,11 @@ final class ChatStore {
     let models: ModelCatalog
     private(set) var chats: [ChatModel]
     private(set) var approvals: [Approval] = []
-    var selection: SidebarItem?
+    var selection: UUID?
+
+    var selectedChat: ChatModel? {
+        selection.flatMap { chat(id: $0) }
+    }
 
     init(settings: AppSettings = AppSettings(), authentication: Bool = false) {
         self.settings = settings
@@ -24,7 +20,7 @@ final class ChatStore {
         models = ModelCatalog(settings: settings)
         let first = ChatModel(settings: settings)
         chats = [first]
-        selection = .chat(first.id)
+        selection = first.id
         settings.authSession?.onInvalidate = { [weak self] keepingDraft in
             guard let self else { return }
             self.approvals = []
@@ -33,7 +29,7 @@ final class ChatStore {
             self.chatsError = nil
             if !keepingDraft {
                 self.chats = [ChatModel(settings: self.settings)]
-                self.selection = .chat(self.chats[0].id)
+                self.selection = self.chats[0].id
             }
         }
         #if DEBUG
@@ -41,14 +37,7 @@ final class ChatStore {
         if UserDefaults.standard.bool(forKey: "EviDemoChat") {
             let demo = ChatModel.demo(settings: settings)
             chats = [demo]
-            selection = .chat(demo.id)
-        }
-        // `-EviSection calendar` or `-EviSection connectors` opens straight on that section.
-        switch UserDefaults.standard.string(forKey: "EviSection") {
-        case "calendar": selection = .calendar
-        case "connectors": selection = .connectors
-        case "agents": selection = .agents
-        default: break
+            selection = demo.id
         }
         // `-EviDemoApproval YES` queues a sample approval request, for the phone and notch layouts.
         if UserDefaults.standard.bool(forKey: "EviDemoApproval") {
@@ -97,26 +86,26 @@ final class ChatStore {
     func newChat() {
         if let empty = chats.first(where: \.isEmpty) {
             empty.model = settings.defaultModel
-            selection = .chat(empty.id)
+            selection = empty.id
             return
         }
         let chat = ChatModel(settings: settings)
         chats.insert(chat, at: 0)
-        selection = .chat(chat.id)
+        selection = chat.id
     }
 
     func adopt(_ chat: ChatModel) {
         chats.removeAll { $0.isEmpty }
         chats.insert(chat, at: 0)
-        selection = .chat(chat.id)
+        selection = chat.id
     }
 
     func delete(_ chat: ChatModel) {
         chat.stop()
         chats.removeAll { $0.id == chat.id }
         if chats.isEmpty { chats = [ChatModel(settings: settings)] }
-        if case .chat(let id) = selection, id == chat.id {
-            selection = .chat(chats[0].id)
+        if selection == chat.id {
+            selection = chats[0].id
         }
     }
 

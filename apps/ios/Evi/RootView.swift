@@ -2,8 +2,6 @@ import SwiftUI
 
 struct RootView: View {
     let store: ChatStore
-    let calendar: CalendarStore
-    let connectors: ConnectorStore
     @State private var columns = NavigationSplitViewVisibility.all
     @Environment(\.scenePhase) private var scenePhase
 
@@ -20,7 +18,7 @@ struct RootView: View {
         }
         .task(id: "\(store.settings.authSession?.revision.uuidString ?? "")-\(String(describing: store.settings.authSession?.phase))") { await store.refreshChats() }
         .task(id: store.selection) {
-            if case .chat(let id) = store.selection { await store.chat(id: id)?.loadHistory() }
+            await store.selectedChat?.loadHistory()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await store.refreshChats() } }
@@ -33,7 +31,7 @@ struct RootView: View {
                     Button("Retry") { Task { await store.refreshChats() } }
                 }.padding().background(.regularMaterial)
             }
-            if case .chat(let id) = store.selection, let chat = store.chat(id: id) {
+            if let chat = store.selectedChat {
                 if chat.isLoadingHistory { ProgressView("Loading messages…") }
                 if let error = chat.historyError {
                     HStack {
@@ -56,7 +54,7 @@ struct RootView: View {
     @ViewBuilder private var appContent: some View {
         #if os(iOS)
         if Device.isPhone {
-            PhoneRoot(store: store, calendar: calendar, connectors: connectors)
+            PhoneRoot(store: store)
                 .task(id: store.settings.serverURL) { await refreshModels() }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { store.models.refresh() }
@@ -74,7 +72,12 @@ struct RootView: View {
             Sidebar(store: store)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
         } detail: {
-            Detail(store: store, calendar: calendar, connectors: connectors)
+            if let chat = store.selectedChat {
+                ChatView(model: chat).id(chat.id)
+            } else {
+                ContentUnavailableView("Pick a chat", systemImage: "bubble.left.and.bubble.right",
+                                       description: Text("Choose a conversation or start a new chat."))
+            }
         }
         #if os(macOS)
         .frame(minWidth: 760, minHeight: 520)
@@ -104,26 +107,11 @@ private struct Sidebar: View {
 
     var body: some View {
         List(selection: $store.selection) {
-            if query.isEmpty {
-                Section {
-                    Label("Agents", systemImage: "person.2").tag(SidebarItem.agents)
-                    Label("Calendar", systemImage: "calendar").tag(SidebarItem.calendar)
-                    #if os(macOS)
-                    Label("Connectors", systemImage: "puzzlepiece.extension").tag(SidebarItem.connectors)
-                    #endif
-                    Label("Knowledge", systemImage: "books.vertical").tag(SidebarItem.knowledge)
-                }
-            }
             Section("Chats") {
                 ForEach(visibleChats) { chat in
                     Text(chat.title)
                         .lineLimit(1)
-                        .tag(SidebarItem.chat(chat.id))
-                        .contextMenu {
-                            Button("Delete", systemImage: "trash", role: .destructive) {
-                                store.delete(chat)
-                            }
-                        }
+                        .tag(chat.id)
                 }
             }
         }
@@ -162,49 +150,6 @@ private struct Sidebar: View {
     }
 }
 
-private struct Detail: View {
-    let store: ChatStore
-    let calendar: CalendarStore
-    let connectors: ConnectorStore
-
-    var body: some View {
-        switch store.selection {
-        case .agents:
-            ComingSoon(title: "Agents", systemImage: "person.2",
-                       text: "Build your own agents with their own instructions, tools and model.")
-        case .calendar:
-            CalendarView(store: calendar)
-        case .connectors:
-            ConnectorsView(store: connectors)
-        case .knowledge:
-            ComingSoon(title: "Knowledge", systemImage: "books.vertical",
-                       text: "Notes, articles and screenshots Evi can search and cite.")
-        case .chat(let id):
-            if let chat = store.chat(id: id) {
-                ChatView(model: chat).id(chat.id)
-            }
-        case nil:
-            ComingSoon(title: "Pick a chat", systemImage: "bubble.left.and.bubble.right",
-                       text: "Or start a new one with ⌘N.")
-        }
-    }
-}
-
-struct ComingSoon: View {
-    let title: String
-    let systemImage: String
-    let text: String
-
-    var body: some View {
-        ContentUnavailableView {
-            Label(title, systemImage: systemImage)
-        } description: {
-            Text(text)
-            Text("Coming soon").foregroundStyle(.tertiary)
-        }
-    }
-}
-
 struct ChatCommands: Commands {
     let store: ChatStore
 
@@ -217,5 +162,6 @@ struct ChatCommands: Commands {
 }
 
 #Preview {
-    RootView(store: ChatStore(), calendar: CalendarStore(), connectors: ConnectorStore())
+    let store = ChatStore()
+    RootView(store: store).environment(store.models).environment(store)
 }

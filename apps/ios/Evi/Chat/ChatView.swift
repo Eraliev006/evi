@@ -2,10 +2,6 @@ import SwiftUI
 
 struct ChatView: View {
     let model: ChatModel
-    #if os(macOS)
-    // `-EviSources YES` opens the panel on launch, for screenshots.
-    @State private var isShowingSources = UserDefaults.standard.bool(forKey: "EviSources")
-    #endif
 
     var body: some View {
         #if os(iOS)
@@ -39,22 +35,6 @@ struct ChatView: View {
         }
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 480)
-        // An overlay, not .inspector: the system inspector widens the content past the window even when closed.
-        .overlay(alignment: .trailing) {
-            if isShowingSources {
-                SourcesInspector(model: model)
-                    .frame(width: 280)
-                    .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1) }
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            }
-        }
-        .animation(.smooth(duration: 0.25), value: isShowingSources)
-        .toolbar {
-            ToolbarItem {
-                Button("Sources", systemImage: "sidebar.trailing") { isShowingSources.toggle() }
-                    .help("Show where the answer's data came from")
-            }
-        }
         #endif
         .background(.canvas)
         .navigationTitle(model.title)
@@ -81,7 +61,7 @@ private struct EmptyChat: View {
         VStack(spacing: 8) {
             Text("What are we building today?")
                 .font(title.weight(.semibold))
-            Text("Ask a question or hand Evi a task.")
+            Text("Ask Evi a question.")
                 .foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
@@ -161,10 +141,7 @@ struct MessageFeed: View {
                     MessageRow(
                         message: message,
                         thoughtFor: model.thinkingTime[message.id],
-                        isLastReply: message.id == model.lastReplyID,
-                        canRegenerate: message.id == model.lastReplyID && !model.isThinking,
-                        onResend: { model.resend(message, as: $0) },
-                        onRegenerate: model.regenerate
+                        isLastReply: message.id == model.lastReplyID
                     )
                     .transition(appear)
                 }
@@ -287,42 +264,27 @@ private struct MessageRow: View {
     let message: Message
     let thoughtFor: Duration?
     let isLastReply: Bool
-    let canRegenerate: Bool
-    let onResend: (String) -> Void
-    let onRegenerate: () -> Void
 
     @State private var isHovering = false
     @State private var hideActions: Task<Void, Never>?
-    @State private var editText: String?
 
     private var isUser: Bool { message.role == .user }
 
     private var showsActions: Bool {
         #if os(macOS)
-        editText == nil && (isHovering || isLastReply)
+        isHovering || isLastReply
         #else
-        editText == nil && isLastReply
+        isLastReply
         #endif
     }
 
     var body: some View {
         VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
-            if let editText {
-                InlineEditor(
-                    text: Binding(get: { editText }, set: { self.editText = $0 }),
-                    onCancel: { self.editText = nil },
-                    onSend: {
-                        onResend(editText)
-                        self.editText = nil
-                    }
-                )
-            } else {
-                content
-            }
+            content
             #if os(iOS)
-            if showsActions { actions }
+            if showsActions { CopyButton(text: message.content) }
             #else
-            actions
+            CopyButton(text: message.content)
                 .opacity(showsActions ? 1 : 0)
                 .animation(.easeOut(duration: 0.15), value: showsActions)
             #endif
@@ -333,12 +295,6 @@ private struct MessageRow: View {
         #if os(iOS)
         .contextMenu {
             Button("Copy", systemImage: "square.on.square") { Clipboard.copy(message.content) }
-            if isUser {
-                Button("Edit", systemImage: "pencil") { editText = message.content }
-            }
-            if canRegenerate {
-                Button("Regenerate", systemImage: "arrow.clockwise", action: onRegenerate)
-            }
         }
         #endif
     }
@@ -390,61 +346,6 @@ private struct MessageRow: View {
             }
         }
     }
-
-    private var actions: some View {
-        HStack(spacing: 0) {
-            CopyButton(text: message.content)
-            if isUser {
-                ActionButton(title: "Edit", systemImage: "pencil") {
-                    editText = message.content
-                }
-            }
-            if canRegenerate {
-                ActionButton(title: "Regenerate", systemImage: "arrow.clockwise", action: onRegenerate)
-            }
-        }
-    }
-}
-
-private struct InlineEditor: View {
-    @Binding var text: String
-    let onCancel: () -> Void
-    let onSend: () -> Void
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 10) {
-            TextField("Message", text: $text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .lineLimit(1...12)
-                .focused($isFocused)
-                .onKeyPress(.return, phases: .down) { press in
-                    if press.modifiers.contains(.shift) {
-                        text.append("\n")
-                    } else {
-                        onSend()
-                    }
-                    return .handled
-                }
-                .onKeyPress(.escape) {
-                    onCancel()
-                    return .handled
-                }
-            HStack(spacing: 8) {
-                Button("Cancel", action: onCancel)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                Button("Send", action: onSend)
-                    .buttonStyle(.invertedCapsule)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            .controlSize(.small)
-        }
-        .padding(14)
-        .frame(maxWidth: 560, alignment: .trailing)
-        .background(.quaternary, in: .rect(cornerRadius: 20))
-        .onAppear { isFocused = true }
-    }
 }
 
 private struct CopyButton: View {
@@ -488,20 +389,16 @@ private struct ActionButton: View {
     }
 }
 
-// The model and permission menus sit just under the field, outside it, so the field stays one clean line.
 struct ComposerWithOptions: View {
     @Bindable var model: ChatModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Composer(model: model)
-            HStack(spacing: 18) {
-                ModelPicker(selection: $model.model)
-                ModePicker(selection: $model.mode)
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .padding(.leading, 14)
+            ModelPicker(selection: $model.model)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 14)
         }
         .frame(maxWidth: 720)
     }
@@ -578,28 +475,6 @@ private struct ModelPicker: View {
         .buttonStyle(.borderless)
         .fixedSize()
         .help("Model")
-    }
-}
-
-private struct ModePicker: View {
-    @Binding var selection: PermissionMode
-
-    var body: some View {
-        Menu {
-            Picker("Permissions", selection: $selection) {
-                ForEach(PermissionMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            Label(selection.rawValue, systemImage: "checkmark.shield")
-                .labelStyle(.titleAndIcon)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.borderless)
-        .fixedSize()
-        .help("What Evi may do without asking")
     }
 }
 

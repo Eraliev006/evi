@@ -1,7 +1,6 @@
 #if os(iOS)
 import SwiftUI
 
-// The menu under the screen: search, the app's sections, chat history as plain lines, account and new chat at the bottom.
 struct PhoneSidebar: View {
     let store: ChatStore
     @Environment(PhoneUIState.self) private var ui
@@ -27,12 +26,6 @@ struct PhoneSidebar: View {
                     .padding(.top, 8)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
-                        if !isSearching {
-                            sectionRow("Calendar", systemImage: "calendar", item: .calendar)
-                            sectionRow("Agents", systemImage: "person.2", item: .agents)
-                            sectionRow("Knowledge", systemImage: "books.vertical", item: .knowledge)
-                            Spacer().frame(height: 20)
-                        }
                         ForEach(visibleChats) { chat in
                             chatRow(chat)
                         }
@@ -120,27 +113,9 @@ struct PhoneSidebar: View {
         }
     }
 
-    private func sectionRow(_ title: LocalizedStringKey, systemImage: String, item: SidebarItem) -> some View {
-        Button {
-            store.selection = item
-            ui.isDrawerOpen = false
-        } label: {
-            Label(title, systemImage: systemImage)
-                .labelStyle(SidebarLabelStyle())
-                .font(.title3.weight(.medium))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(store.selection == item ? AnyShapeStyle(Color.phoneScreen) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 16))
-                .contentShape(.rect(cornerRadius: 16))
-        }
-        .buttonStyle(.plain)
-    }
-
     private func chatRow(_ chat: ChatModel) -> some View {
-        let item = SidebarItem.chat(chat.id)
-        return Button {
-            store.selection = item
+        Button {
+            store.selection = chat.id
             ui.isDrawerOpen = false
         } label: {
             Text(chat.title)
@@ -149,13 +124,10 @@ struct PhoneSidebar: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(store.selection == item ? AnyShapeStyle(Color.phoneScreen) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 16))
+                .background(store.selection == chat.id ? AnyShapeStyle(Color.phoneScreen) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 16))
                 .contentShape(.rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button("Delete", systemImage: "trash", role: .destructive) { store.delete(chat) }
-        }
     }
 
     private var footer: some View {
@@ -188,9 +160,6 @@ struct PhoneSidebar: View {
     private var accountMenu: some View {
         if isShowingAccount {
             FloatingMenu(sections: [
-                MenuSection(id: "account", rows: [
-                    MenuRow(id: "you", title: "Account", subtitle: "Personal", systemImage: "person.crop.circle", isSelected: true) {},
-                ]),
                 MenuSection(id: "actions", rows: [
                     MenuRow(id: "settings", title: "Settings", systemImage: "gearshape") { isShowingSettings = true },
                     MenuRow(id: "signout", title: "Sign out", systemImage: "rectangle.portrait.and.arrow.right", isDestructive: true) { Task { await store.settings.authSession?.logout() } },
@@ -199,16 +168,6 @@ struct PhoneSidebar: View {
             .padding(.leading, 16)
             .padding(.bottom, 72)
             .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity))
-        }
-    }
-}
-
-// Icons of different widths would push the titles out of line.
-private struct SidebarLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 14) {
-            configuration.icon.frame(width: 28)
-            configuration.title
         }
     }
 }

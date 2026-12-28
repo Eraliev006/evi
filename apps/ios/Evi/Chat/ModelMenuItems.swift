@@ -47,7 +47,7 @@ struct ModelsFooter: View {
         switch catalog.state {
         case .failed: Text("Couldn't load models from the server. Check the address above.")
         case .loaded where catalog.models.isEmpty: Text("The server has no models yet. Install one with ollama pull qwen3:8b.")
-        default: Text("Models come from Evi's server. Claude models are coming soon.")
+        default: EmptyView()
         }
     }
 }

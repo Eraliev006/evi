@@ -85,13 +85,28 @@ import Testing
         store.chats.first?.draft = "Local draft"
         await store.refreshChats(transport: transport())
         let saved = try #require(store.chats.first { $0.serverChatId != nil })
+        store.selection = saved.id
         await store.refreshChats(transport: transport())
         #expect(store.chats.filter { $0.serverChatId != nil }.count == 1)
         #expect(store.chat(id: saved.id) === saved)
-        #expect(store.chats.first?.draft == "Local draft")
+        #expect(store.selectedChat === saved)
+        store.newChat()
+        #expect(store.selectedChat?.draft == "Local draft")
+        store.selection = saved.id
         await restored.logout()
         #expect(store.chats.count == 1)
         #expect(store.chats.first?.serverChatId == nil)
+        #expect(store.selectedChat === store.chats.first)
     }
 
+    @Test func quickChatBecomesTheSelectedConversation() {
+        let defaults = TestDefaults()
+        defer { defaults.clear() }
+        let settings = defaults.makeSettings()
+        let store = ChatStore(settings: settings)
+        #expect(store.selectedChat === store.chats.first)
+        let quickChat = ChatModel(settings: settings)
+        store.adopt(quickChat)
+        #expect(store.selectedChat === quickChat)
+    }
 }
