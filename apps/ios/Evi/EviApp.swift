@@ -5,20 +5,15 @@ struct EviApp: App {
     #if os(macOS)
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private var store: ChatStore { appDelegate.store }
-    private var calendar: CalendarStore { appDelegate.calendar }
-    private var connectors: ConnectorStore { appDelegate.connectors }
     #else
-    @State private var store = ChatStore()
-    @State private var calendar = CalendarStore()
-    @State private var connectors = ConnectorStore()
+    @State private var store = ChatStore(authentication: true)
     #endif
 
     var body: some Scene {
         WindowGroup("Evi", id: "main") {
-            RootView(store: store, calendar: calendar, connectors: connectors)
+            RootView(store: store)
                 .environment(store.models)
                 .environment(store)
-                .environment(connectors)
                 #if os(macOS)
                 .background(OpenWindowCapture { appDelegate.openWindow = $0 })
                 #endif
@@ -46,20 +41,7 @@ struct EviApp: App {
 
 #if os(macOS)
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let store = ChatStore()
-    let calendar = CalendarStore()
-    let connectors: ConnectorStore = {
-        #if DEBUG
-        // `-EviDemoConnectors YES` shows sample servers from a throwaway file, never the real config.
-        if UserDefaults.standard.bool(forKey: "EviDemoConnectors") {
-            let store = ConnectorStore(fileURL: FileManager.default.temporaryDirectory.appending(path: "demo-connectors-\(UUID().uuidString).json"))
-            for entry in CatalogEntry.all where ["filesystem", "github"].contains(entry.id) { store.add(entry.template) }
-            store.add(MCPServer(name: "linear", transport: .remote(url: URL(string: "https://mcp.linear.app/sse")!, headers: [:])))
-            return store
-        }
-        #endif
-        return ConnectorStore()
-    }()
+    let store = ChatStore(authentication: true)
     var openWindow: OpenWindowAction?
     private var quickPanel: QuickPanelController?
     private var notch: NotchController?
@@ -78,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.showMainWindow()
         }
         notch = NotchController(store: store) { [weak self] id in
-            self?.store.selection = .chat(id)
+            self?.store.selection = id
             self?.showMainWindow()
         }
     }

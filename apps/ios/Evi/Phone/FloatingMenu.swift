@@ -8,6 +8,9 @@ struct MenuRow: Identifiable {
     let systemImage: String
     var isSelected = false
     var isDestructive = false
+    var dismissOnTap = true
+    var isEnabled = true
+    var isLoading = false
     let action: () -> Void
 }
 
@@ -20,7 +23,6 @@ struct MenuSection: Identifiable {
 // It scrolls when there are more rows than the screen has room for.
 struct FloatingMenu: View {
     let sections: [MenuSection]
-    var iconsInCircles = false
     var width: CGFloat = 300
     let dismiss: () -> Void
 
@@ -43,8 +45,8 @@ struct FloatingMenu: View {
                     Divider().padding(.horizontal, 14).padding(.vertical, 4)
                 }
                 ForEach(section.rows) { row in
-                    FloatingMenuRow(row: row, iconInCircle: iconsInCircles) {
-                        dismiss()
+                    FloatingMenuRow(row: row) {
+                        if row.dismissOnTap { dismiss() }
                         row.action()
                     }
                 }
@@ -55,17 +57,17 @@ struct FloatingMenu: View {
 
 private struct FloatingMenuRow: View {
     let row: MenuRow
-    let iconInCircle: Bool
     let tap: () -> Void
 
     var body: some View {
         Button(action: tap) {
             HStack(spacing: 14) {
-                Image(systemName: row.systemImage)
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: iconInCircle ? 40 : 28, height: iconInCircle ? 40 : 28)
-                    .background(iconInCircle ? Color.phoneFill : Color.clear, in: .circle)
-                    .accessibilityHidden(true)
+                Group {
+                    if row.isLoading { ProgressView().controlSize(.small) }
+                    else { Image(systemName: row.systemImage).font(.system(size: 17, weight: .medium)) }
+                }
+                .frame(width: 28, height: 28)
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
                         .font(.body.weight(.medium))
@@ -88,6 +90,7 @@ private struct FloatingMenuRow: View {
             .contentShape(.rect(cornerRadius: 22))
         }
         .buttonStyle(.plain)
+        .disabled(!row.isEnabled)
         .accessibilityAddTraits(row.isSelected ? .isSelected : [])
     }
 }

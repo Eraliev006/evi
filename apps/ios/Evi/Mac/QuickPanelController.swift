@@ -44,6 +44,7 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
     }
 
     func show() {
+        if let session = store.settings.authSession, session.phase != .signedIn { hide(); openMainWindow(); return }
         if chat.isEmpty { chat.model = store.settings.defaultModel }
         let panel = panel ?? makePanel()
         self.panel = panel
@@ -60,6 +61,7 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
     }
 
     private func openInApp() {
+        guard store.settings.authSession == nil || store.settings.authSession?.phase == .signedIn else { hide(); openMainWindow(); return }
         hide()
         store.adopt(chat)
         chat = ChatModel(settings: store.settings)
@@ -89,6 +91,7 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
     private func makeContent() -> NSViewController {
         let controller = NSHostingController(rootView: QuickChatView(
             model: chat,
+            session: store.settings.authSession,
             onClose: { [weak self] in self?.hide() },
             onOpenInApp: { [weak self] in self?.openInApp() }
         ))

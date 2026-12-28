@@ -43,6 +43,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         let isEnabled: Bool
         let chats: [ChatActivity]
         let approvals: [Approval]
+        let sessionRevision: UUID?
     }
 
     private let store: ChatStore
@@ -79,9 +80,10 @@ final class NotchController: NSObject, NSWindowDelegate {
         observers.append(Task { [weak self] in
             for await snapshot in Observations({
                 Snapshot(
-                    isEnabled: store.settings.showsNotchActivity,
+                    isEnabled: store.settings.showsNotchActivity && (store.settings.authSession == nil || store.settings.authSession?.phase == .signedIn),
                     chats: (store.chats + [model.askChat]).map(ChatActivity.init),
-                    approvals: store.approvals
+                    approvals: store.approvals,
+                    sessionRevision: store.settings.authSession?.revision
                 )
             }) {
                 self?.update(snapshot)
@@ -127,7 +129,13 @@ final class NotchController: NSObject, NSWindowDelegate {
 
     // MARK: - State
 
+    private var sessionRevision: UUID?
     private func update(_ snapshot: Snapshot) {
+        if sessionRevision != snapshot.sessionRevision {
+            sessionRevision = snapshot.sessionRevision
+            state = NotchState()
+            chats = [:]
+        }
         let previous = chats
         chats = Dictionary(snapshot.chats.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let fresh = NotchState.announcements(
@@ -167,6 +175,7 @@ final class NotchController: NSObject, NSWindowDelegate {
     // MARK: - Actions
 
     private func openAsk() {
+        guard store.settings.authSession == nil || store.settings.authSession?.phase == .signedIn else { return }
         state.isAsking = true
     }
 

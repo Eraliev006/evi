@@ -1,0 +1,19 @@
+[Unit]
+Description=Evi %i
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/share/evi/current/apps/%i
+EnvironmentFile=%h/.config/evi/%i.env
+ExecStart=/usr/bin/env NODE_ENV=production node --import @swc-node/register/esm-register src/main.ts
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -6,7 +6,7 @@ struct ServerModel: Codable, Hashable, Identifiable {
     let name: String
     // Plain strings, so a capability the server adds later doesn't break decoding.
     let capabilities: [String]
-    let contextLength: Int
+    let contextLength: Int?
 }
 
 struct ModelList: Codable, Equatable {

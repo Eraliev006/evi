@@ -6,7 +6,7 @@ export const ModelSchema = z.object({
     id: z.string(),
     name: z.string(),
     capabilities: z.array(CapabilitySchema),
-    contextLength: z.int()
+    contextLength: z.int().positive().nullable()
 })
 
 export const ModelResponseSchema = z.object({

@@ -51,4 +51,33 @@ import Testing
             try await malformed.requestCode(email: "user@example.com")
         }
     }
+    @Test func sessionUsesBearerAndDecodesIdentity() async throws {
+        let user = UUID(), session = UUID()
+        let (client, host) = try client(status: 200, body: "{\"userId\":\"\(user)\",\"sessionId\":\"\(session)\"}")
+        let result = try await client.currentSession(token: "test-session")
+        #expect(result.userId == user)
+        #expect(result.sessionId == session)
+        let request = try #require(StubURLProtocol.requests(to: host).first)
+        #expect(request.url?.path() == "/auth/session")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-session")
+    }
+
+    @Test func sessionDistinguishesUnauthorizedAndUnavailable() async throws {
+        for status in [401, 503] {
+            let (client, _) = try client(status: status, body: "{}")
+            await #expect(throws: AuthClient.AuthError.badStatus(status)) {
+                try await client.currentSession(token: "test-session")
+            }
+        }
+    }
+
+    @Test func logoutUsesCurrentBearer() async throws {
+        let (client, host) = try client(status: 204, body: "")
+        try await client.logout(token: "test-session")
+        let request = try #require(StubURLProtocol.requests(to: host).first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path() == "/auth/logout")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-session")
+    }
+
 }

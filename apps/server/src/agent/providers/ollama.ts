@@ -1,146 +1,100 @@
-import { config } from '../../config.js';
-import { type Message, type Model, type Capability, CapabilitySchema } from '@ev/contracts';
-import { OllamaError } from './ollama.errors.js';
-import { randomUUID } from 'node:crypto';
-import type { ToolDefinition } from '../tools/tools.js';
+import { CapabilitySchema, type Capability, type Message, type Model } from "@ev/contracts";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { config } from "../../config.js";
+import type { ToolDefinition } from "../tools/tools.js";
+import { OllamaError } from "./ollama.errors.js";
 
-type OllamaToolCall = {
-    id?: string,
-    function: {
-        name: string, 
-        arguments: Record<string, unknown>
-    }
-}
+const TagsSchema = z.object({
+    models: z.array(z.object({
+        name: z.string().trim().min(1),
+        model: z.string().trim().min(1).optional(),
+        capabilities: z.array(z.string()).nullish(),
+        details: z.object({ context_length: z.int().positive().nullish() }).nullish(),
+    })),
+});
 
-type OllamaTool = {
-    type: "function",
-    function: {
-        name: string,
-        description: string,
-        parameters: Record<string, unknown>
-    }
-}
+const ChatSchema = z.object({
+    message: z.object({
+        role: z.literal("assistant"),
+        content: z.string(),
+        tool_calls: z.array(z.object({
+            id: z.string().optional(),
+            function: z.object({
+                name: z.string().min(1),
+                arguments: z.record(z.string(), z.unknown()),
+            }),
+        })).nullish(),
+    }),
+});
 
-type OllamaMessage = {
-    role: string;
-    content: string;
-    tool_calls?: OllamaToolCall[];
-}
-
-type OllamaChatResponse = {
-    message: OllamaMessage
-};
-
-type OllamaModelResponse = {
-    models:
-    {
-        name: string,
-        model: string,
-        details: {
-            context_length: number
-        },
-        capabilities: string[]
-    }[]
-};
-
-function toMessage(inputMessage: OllamaChatResponse): Message {
-    const message: OllamaMessage = inputMessage.message;
-
-    if (!message.tool_calls) {
-        return {
-            role: "assistant",
-            content: message.content
+async function request<T>(path: string, schema: z.ZodType<T>, options: RequestInit): Promise<T> {
+    try {
+        const response = await fetch(config.ollamaUrl + path, { ...options, redirect: "error" });
+        if (!response.ok) {
+            await response.body?.cancel();
+            throw new OllamaError("Model service returned an error", response.status);
         }
+        const body: unknown = await response.json();
+        const result = schema.safeParse(body);
+        if (!result.success) throw new OllamaError("Invalid model service response");
+        return result.data;
+    } catch (cause) {
+        if (cause instanceof OllamaError) throw cause;
+        throw new OllamaError("Model service is unavailable", undefined, { cause });
     }
+}
+
+export async function chat(
+    messages: Message[], model: string, tools: ToolDefinition[], signal: AbortSignal,
+): Promise<Message> {
+    const { message } = await request("/api/chat", ChatSchema, {
+        method: "POST",
+        signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            model,
+            messages: messages.map(msg => ({
+                role: msg.role,
+                content: msg.content,
+                tool_name: msg.toolName,
+                tool_call_id: msg.toolCallId,
+                tool_calls: msg.toolsCalled?.map(({ id, name, arguments: args }) => ({
+                    id, function: { name, arguments: args },
+                })),
+            })),
+            tools: tools.length ? tools.map(definition => ({ type: "function", function: definition })) : undefined,
+            think: false,
+            stream: false,
+        }),
+    });
+
+    if (!message.tool_calls?.length) {
+        if (!message.content.trim()) throw new OllamaError("Empty model response");
+        return { role: "assistant", content: message.content };
+    }
+    if (!tools.length) throw new OllamaError("Unexpected tool request");
     return {
-        role: 'assistant',
+        role: "assistant",
         content: message.content,
         toolsCalled: message.tool_calls.map(tool => ({
             id: tool.id ?? randomUUID(),
             name: tool.function.name,
-            arguments: tool.function.arguments
-        }))
-    }
-}
-
-function toOllamaTool(tool: ToolDefinition): OllamaTool {
-    return {
-        type: "function",
-        function: {
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.parameters
-        }
-    }
-}
-
-export async function chat(messages: Message[], model?: string, tools?: ToolDefinition[]): Promise<Message> {
-    let response: Response;
-    const requestBody = {
-        model: model,
-        messages: messages.map(msg => ({
-            role: msg.role,
-            content: msg.content,
-            tool_name: msg.toolName || undefined,
-            tool_call_id: msg.toolCallId,
-            tool_calls: msg.toolsCalled?.map(call => ({
-                id: call.id,
-                function: {
-                    name: call.name,
-                    arguments: call.arguments
-                }
-            }))
+            arguments: tool.function.arguments,
         })),
-        tools: tools?.map(toOllamaTool),
-        think: false,
-        stream: false
-    }
-    try {
-        response = await fetch(`${config.ollamaUrl}/api/chat`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(requestBody)
-        });
-    }
-    catch (error) {
-        throw new OllamaError(`Не удалось подключиться к Ollama по адресу ${config.ollamaUrl}. Она запущена?`, undefined, { cause: error });
-    }
-    if (!response.ok) {
-        const body = await response.text();
-        throw new OllamaError(`Ollama ответила ${response.status}: ${body}`, response.status);
-    }
-    const data: OllamaChatResponse = await response.json();
-
-    return toMessage(data)
+    };
 }
 
-function isCapability(arg: string): arg is Capability {
-    return CapabilitySchema.safeParse(arg).success
+function isCapability(value: string): value is Capability {
+    return CapabilitySchema.safeParse(value).success;
 }
 
 export async function getModels(): Promise<Model[]> {
-    let response: Response;
-    try {
-        response = await fetch(`${config.ollamaUrl}/api/tags`)
-    } catch (error) {
-        throw new OllamaError(`Не удалось подключиться к Ollama по адресу ${config.ollamaUrl}`, undefined, { cause: error })
-    }
-    if (!response.ok) {
-        const body = await response.text();
-        throw new OllamaError(`Ollama ответила ${response.status}: ${body}`, response.status);
-    }
-
-
-    const result: OllamaModelResponse = await response.json()
-
-    return result["models"].map(m =>
-    ({
-        id: m.model,
-        name: m.name,
-        capabilities: m.capabilities.filter(isCapability),
-        contextLength: m.details.context_length
-    })
-    )
+    const { models } = await request("/api/tags", TagsSchema, { signal: AbortSignal.timeout(4_000) });
+    return models.map(entry => ({
+        id: entry.model ?? entry.name,
+        name: entry.name,
+        capabilities: (entry.capabilities ?? []).filter(isCapability),
+        contextLength: entry.details?.context_length ?? null,
+    }));
 }

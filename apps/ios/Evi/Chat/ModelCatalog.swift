@@ -11,6 +11,7 @@ final class ModelCatalog {
     private(set) var models: [ServerModel] = []
     private(set) var serverDefault: String?
     private(set) var state = State.idle
+    private(set) var errorMessage: String?
 
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -21,6 +22,7 @@ final class ModelCatalog {
 
     func refresh() {
         loading?.cancel()
+        errorMessage = nil
         if models.isEmpty { state = .loading }
         let client = ChatClient(baseURL: settings.serverBaseURL)
         loading = Task {
@@ -29,12 +31,17 @@ final class ModelCatalog {
                 try Task.checkCancellation()
                 apply(list)
             } catch {
-                if !Task.isCancelled { state = .failed }
+                if !Task.isCancelled {
+                    state = .failed
+                    let host = client.baseURL.host() ?? "Server"
+                    errorMessage = "Can't load models from \(host):\(client.baseURL.port ?? (client.baseURL.scheme == "https" ? 443 : 80)). Check Server address in Settings, then tap to retry."
+                }
             }
         }
     }
 
     func apply(_ list: ModelList) {
+        errorMessage = nil
         models = list.models
         serverDefault = list.defaultModel
         state = .loaded

@@ -1,14 +1,6 @@
 import Foundation
 import Observation
 
-enum PermissionMode: String, CaseIterable, Identifiable {
-    case ask = "Ask first"
-    case acceptEdits = "Accept edits"
-    case readOnly = "Read only"
-
-    var id: Self { self }
-}
-
 @Observable
 final class ChatModel: Identifiable {
     let id = UUID()
@@ -20,7 +12,6 @@ final class ChatModel: Identifiable {
     var draft = ""
     // A model id from the server, or nil to leave the choice to it.
     var model: String?
-    var mode: PermissionMode = .ask
 
     // The chat's id on the server, as the server returned it. `id` above is only for the UI and never leaves the app.
     // Nil until the first message goes out; once set, it is the only chat this conversation talks to.
@@ -31,27 +22,86 @@ final class ChatModel: Identifiable {
     private var pendingSend: ChatClient.SendRequest?
     private var request: Task<Void, Never>?
     // Chat creation survives Stop: if the server already made the chat, we must keep its id, not make a second one on Retry.
+    private var generation = UUID()
     private var chatCreation: Task<String, Error>?
 
     init(settings: AppSettings) {
         self.settings = settings
         model = settings.defaultModel
+        settings.authSession?.register(self)
+    }
+
+    private var savedTitle: String?
+    private(set) var needsHistory = false
+    private(set) var isLoadingHistory = false
+    private(set) var historyError: String?
+
+    convenience init(settings: AppSettings, saved: ChatClient.SavedChat, serverURL: URL) {
+        self.init(settings: settings)
+        serverChatId = saved.id.uuidString
+        chatServerURL = serverURL
+        savedTitle = saved.title
+        needsHistory = true
+    }
+
+    func loadHistory(transport: URLSession = .shared) async {
+        guard needsHistory, !isLoadingHistory, let serverChatId, let chatServerURL else { return }
+        let generation = generation
+        isLoadingHistory = true
+        historyError = nil
+        defer { isLoadingHistory = false }
+        do {
+            var historyClient = try client(for: chatServerURL)
+            historyClient.session = transport
+            let rows = try await historyClient.history(chatID: serverChatId)
+            try Task.checkCancellation()
+            guard generation == self.generation else { return }
+            messages = rows.map { row in
+                var message = Message(role: row.role, content: row.content)
+                message.id = row.id
+                return message
+            }
+            needsHistory = false
+        } catch {
+            guard generation == self.generation, !Task.isCancelled else { return }
+            historyError = error.localizedDescription
+        }
+    }
+
+    func resetAccount(keepingDraft: Bool) {
+        if keepingDraft, draft.isEmpty, pendingSend != nil {
+            draft = pendingSend?.messages.last(where: { $0.role == .user })?.content ?? ""
+        }
+        if !keepingDraft { draft = "" }
+        generation = UUID(); request?.cancel(); chatCreation?.cancel()
+        request = nil; chatCreation = nil; isThinking = false
+        if keepingDraft {
+            failure = ChatFailure(ChatClient.ChatError.unauthorized)
+        } else {
+            pendingSend = nil; serverChatId = nil; chatServerURL = nil
+            messages = []; thinkingTime = [:]; failure = nil
+        }
+    }
+
+    private func client(for url: URL) throws -> ChatClient {
+        guard let session = settings.authSession else { return ChatClient(baseURL: url) }
+        return ChatClient(baseURL: url, credential: try session.grant(for: url), authSession: session)
     }
 
     var errorText: String? { failure?.title }
 
     var title: String {
-        guard let first = messages.first(where: { $0.role == .user }) else { return "New chat" }
+        guard let first = messages.first(where: { $0.role == .user }) else { return savedTitle ?? "New chat" }
         let text = first.content
         return text.count > 40 ? String(text.prefix(40)) + "…" : text
     }
 
     var isEmpty: Bool {
-        messages.isEmpty && !isThinking && failure == nil
+        serverChatId == nil && messages.isEmpty && !isThinking && failure == nil
     }
 
     var canSend: Bool {
-        !isThinking && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !needsHistory && !isLoadingHistory && (settings.authSession == nil || settings.authSession?.phase == .signedIn) && !isThinking && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var lastReplyID: UUID? {
@@ -65,6 +115,12 @@ final class ChatModel: Identifiable {
 
     func submit() {
         guard canSend else { return }
+        if let pendingSend, failure?.title == ChatClient.ChatError.unauthorized.errorDescription,
+           pendingSend.messages.last?.content == draft.trimmingCharacters(in: .whitespacesAndNewlines) {
+            draft = ""
+            requestReply(pendingSend)
+            return
+        }
         messages.append(Message(role: .user, content: draft.trimmingCharacters(in: .whitespacesAndNewlines)))
         draft = ""
         startSend()
@@ -107,9 +163,10 @@ final class ChatModel: Identifiable {
     }
 
     private func requestReply(_ send: ChatClient.SendRequest) {
+        guard settings.authSession == nil || settings.authSession?.phase == .signedIn else { return }
         failure = nil
         isThinking = true
-        let serverURL = settings.serverBaseURL
+        let serverURL = AppSettings.endpoint(settings.serverURL) ?? settings.serverBaseURL
         let start = ContinuousClock.now
         request = Task {
             defer {
@@ -120,9 +177,9 @@ final class ChatModel: Identifiable {
             }
             do {
                 try Task.checkCancellation()
-                let chatID = try await serverChat(using: ChatClient(baseURL: serverURL))
+                let chatID = try await serverChat(using: client(for: serverURL))
                 try Task.checkCancellation()
-                let client = ChatClient(baseURL: chatServerURL ?? serverURL)
+                let client = try client(for: chatServerURL ?? serverURL)
                 let reply = try await client.send(send, chatID: chatID)
                 try Task.checkCancellation()
                 thinkingTime[reply.id] = ContinuousClock.now - start
@@ -142,10 +199,11 @@ final class ChatModel: Identifiable {
         if let serverChatId { return serverChatId }
         if let chatCreation { return try await chatCreation.value }
 
-        let title = title
+        let title = title, generation = generation
         let creation = Task {
             defer { chatCreation = nil }
             let id = try await client.createChat(title: title)
+            guard generation == self.generation else { throw CancellationError() }
             chatServerURL = client.baseURL
             serverChatId = id
             return id

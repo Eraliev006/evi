@@ -3,19 +3,21 @@ import type { Tool } from "./tools/tools.js";
 import { config } from "../config.js";
 import { chat } from "./providers/ollama.js";
 
-export async function runAgent(messages: Message[], model: string, tools: Tool[]) {
-    const history = [...messages];;
+export async function runAgent(messages: Message[], model: string, tools: Tool[]): Promise<Message[]> {
+    const history = [...messages];
+    const deadline = AbortSignal.timeout(150_000);
     const newMessages: Message[] = [];
 
     for(let i = 0; i < config.agentMaxStep; i++) {
         const reply = await chat(
             history,
             model,
-            tools.map(tool => tool.definition)
+            tools.map(tool => tool.definition),
+            deadline,
         )
         history.push(reply); newMessages.push(reply);
 
-        if (!reply.toolsCalled) {
+        if (!reply.toolsCalled?.length) {
             return newMessages
         }
 

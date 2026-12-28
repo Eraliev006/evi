@@ -2,8 +2,12 @@ import Foundation
 
 struct ChatClient {
     let baseURL: URL
+    var credential: SessionCredential? = nil
+    var authSession: AuthSession? = nil
+    var session: URLSession = .shared
 
     enum ChatError: LocalizedError, Equatable {
+        case unauthorized
         case serverUnavailable
         case timedOut
         case unknownModel(String)
@@ -16,6 +20,7 @@ struct ChatClient {
 
         var errorDescription: String? {
             switch self {
+            case .unauthorized: "Sign in to continue"
             case .serverUnavailable: "Can't reach the server"
             case .timedOut: "Evi took too long to answer"
             case .unknownModel(let model): "The server doesn't have \(model)"
@@ -30,6 +35,7 @@ struct ChatClient {
 
         var recoverySuggestion: String? {
             switch self {
+            case .unauthorized: "Your draft is saved. Sign in, then send it when you are ready."
             case .serverUnavailable: "Start it with pnpm dev, make sure Ollama is running and the address in Settings is right."
             case .timedOut: "The model may still be loading. Try again in a moment."
             case .unknownModel: "Pick another model under the message field."
@@ -130,6 +136,30 @@ struct ChatClient {
         }
     }
 
+    struct SavedChat: Decodable {
+        let id: UUID
+        let title: String
+    }
+    private struct ChatList: Decodable { let chats: [SavedChat] }
+    struct SavedMessage: Decodable {
+        let id: UUID
+        let role: Message.Role
+        let content: String
+    }
+    private struct History: Decodable { let messages: [SavedMessage] }
+
+    func chats() async throws -> [SavedChat] {
+        var request = URLRequest(url: baseURL.appending(path: "c"))
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return try JSONDecoder().decode(ChatList.self, from: await load(request, model: nil)).chats
+    }
+
+    func history(chatID: String) async throws -> [SavedMessage] {
+        var request = URLRequest(url: baseURL.appending(path: "c").appending(path: chatID).appending(path: "messages"))
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return try JSONDecoder().decode(History.self, from: await load(request, model: nil)).messages
+    }
+
     func models() async throws -> ModelList {
         var request = URLRequest(url: baseURL.appending(path: "models"))
         request.timeoutInterval = 5
@@ -138,11 +168,20 @@ struct ChatClient {
         return try JSONDecoder().decode(ModelList.self, from: data)
     }
 
-    private func load(_ request: URLRequest, model: String?) async throws -> Data {
+    private func load(_ original: URLRequest, model: String?) async throws -> Data {
+        var request = original
+        request.httpShouldHandleCookies = false
+        if let credential {
+            guard credential.serverURL == baseURL else { throw ChatError.unauthorized }
+            if let authSession {
+                guard try authSession.grant(for: baseURL).token == credential.token else { throw ChatError.unauthorized }
+            }
+            request.setValue("Bearer \(credential.token)", forHTTPHeaderField: "Authorization")
+        }
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await session.data(for: request, delegate: RejectAuthRedirects())
         } catch let error as URLError where Self.unreachableCodes.contains(error.code) {
             throw ChatError.serverUnavailable
         } catch let error as URLError where error.code == .timedOut {
@@ -150,6 +189,10 @@ struct ChatClient {
         }
 
         guard let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) else { return data }
+        if http.statusCode == 401 {
+            if let credential { authSession?.rejected(credential.token) }
+            throw ChatError.unauthorized
+        }
         let body = try? JSONDecoder().decode(ServerError.self, from: data)
         switch body?.code {
         case "generation_failed", "model_unavailable", "unknown_model":
@@ -174,6 +217,6 @@ struct ChatClient {
         var request = URLRequest(url: baseURL)
         request.timeoutInterval = 3
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        return (try? await URLSession.shared.data(for: request)) != nil
+        return (try? await session.data(for: request, delegate: RejectAuthRedirects())) != nil
     }
 }

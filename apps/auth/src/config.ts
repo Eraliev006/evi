@@ -6,7 +6,10 @@ function required(envName: string): string {
     return value
 }
 
-const databaseUrl = required("DATABASE_URL")
+const databaseUrl = required("DATABASE_URL");
+if (!URL.canParse(databaseUrl) || !["postgres:", "postgresql:"].includes(new URL(databaseUrl).protocol)) {
+    throw new Error("Invalid DATABASE_URL");
+}
 const smtpHost = required("SMTP_HOST")
 const smtpUser = required("SMTP_USER")
 const smtpFrom = required("SMTP_FROM")
