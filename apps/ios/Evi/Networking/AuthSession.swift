@@ -18,34 +18,68 @@ protocol SessionStorage {
 
 struct KeychainSessionStorage: SessionStorage {
     var service = "Evi.Auth.session"
+    struct Items {
+        var read: (CFDictionary) -> (OSStatus, Data?) = { query in
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(query, &result)
+            return (status, result as? Data)
+        }
+        var update: (CFDictionary, CFDictionary) -> OSStatus = SecItemUpdate
+        var add: (CFDictionary) -> OSStatus = { SecItemAdd($0, nil) }
+        var delete: (CFDictionary) -> OSStatus = SecItemDelete
+    }
+    var items = Items()
+
     private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
          kSecAttrAccount as String: "current", kSecAttrSynchronizable as String: false]
     }
-    struct StorageError: Error { let status: OSStatus }
+    struct StorageError: Error, Equatable {
+        enum Operation { case read, update, add, delete }
+        let operation: Operation
+        let status: OSStatus
+
+        var recoveryMessage: String {
+            switch status {
+            case errSecInteractionNotAllowed:
+                "Keychain access is restricted. Unlock your device and try again."
+            case errSecNotAvailable:
+                "Keychain is unavailable. Try again when it's accessible."
+            default:
+                "Keychain \(operation) failed (\(status)). Try again."
+            }
+        }
+    }
+
     func read() throws -> SessionCredential? {
         var query = query
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let (status, data) = items.read(query as CFDictionary)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw StorageError(status: status) }
+        guard status == errSecSuccess else { throw StorageError(operation: .read, status: status) }
+        guard let data else { throw StorageError(operation: .read, status: errSecDecode) }
         return try JSONDecoder().decode(SessionCredential.self, from: data)
     }
     func write(_ credential: SessionCredential) throws {
         let data = try JSONEncoder().encode(credential)
         let values: [String: Any] = [kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
-        var status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
-        if status == errSecItemNotFound {
-            status = SecItemAdd(query.merging(values) { _, value in value } as CFDictionary, nil)
+        let status = items.update(query as CFDictionary, values as CFDictionary)
+        switch status {
+        case errSecSuccess: return
+        case errSecItemNotFound:
+            let added = items.add(query.merging(values) { _, value in value } as CFDictionary)
+            guard added == errSecSuccess else { throw StorageError(operation: .add, status: added) }
+        default:
+            throw StorageError(operation: .update, status: status)
         }
-        guard status == errSecSuccess else { throw StorageError(status: status) }
     }
     func delete() throws {
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw StorageError(status: status) }
+        let status = items.delete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw StorageError(operation: .delete, status: status)
+        }
     }
 }
 
@@ -83,14 +117,21 @@ struct KeychainSessionStorage: SessionStorage {
         started = true
         let id = operation
         do {
-            guard let saved = try storage.read() else { phase = .signedOut; return }
+            let stored = try storage.read()
+            notice = nil
+            guard let saved = stored else { phase = .signedOut; return }
             let urls = try endpoints()
             guard saved.authURL == urls.auth, saved.serverURL == urls.server else {
                 try storage.delete(); phase = .signedOut; return
             }
             credential = saved; previousUser = saved.userID
             await validate(id: id)
-        } catch { if id == operation { phase = .unavailable; notice = "Can't open your saved session. Try again." } }
+        } catch {
+            guard id == operation else { return }
+            phase = .unavailable
+            notice = (error as? KeychainSessionStorage.StorageError)?.recoveryMessage
+                ?? "Can't open your saved session. Try again."
+        }
     }
     func retryRestore() async {
         if credential == nil { started = false; await restore() }

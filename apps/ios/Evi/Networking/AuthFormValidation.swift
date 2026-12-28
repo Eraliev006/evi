@@ -26,7 +26,7 @@ enum AuthFormValidation {
         case AuthClient.AuthError.deliveryUnavailable: "Email delivery is unavailable. Try again in a moment."
         case AuthClient.AuthError.badStatus(503): "Auth is temporarily unavailable. Try again in a moment."
         case AuthClient.AuthError.invalidResponse: "Auth returned an unexpected response. Check its address in Settings."
-        case is KeychainSessionStorage.StorageError: "Couldn't save your login in Keychain. Unlock your device and try again."
+        case let error as KeychainSessionStorage.StorageError: error.recoveryMessage
         case let error as URLError where error.code == .timedOut: "Auth took too long to respond. Try again."
         default: "Couldn't reach Auth. Check your connection and try again."
         }

@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Synchronization
 import Testing
 @testable import Evi
@@ -144,18 +145,108 @@ final class MemorySessionStorage: SessionStorage {
         await #expect(throws: (any Error).self) { try await session.signIn(email: "fixture@example.com", code: "123456") }
         #expect(session.phase == .signedOut); #expect(session.credential == nil)
     }
-    @Test func isolatedKeychainRoundTrip() throws {
+
+    @Test func keychainStoresAndReplacesCredential() throws {
+        var payload: Data?
+        let service = "Evi.Tests.\(UUID())"
+        let items = KeychainSessionStorage.Items(
+            read: { query in
+                let fields = query as NSDictionary
+                #expect(fields[kSecAttrService] as? String == service)
+                #expect(fields[kSecReturnData] as? Bool == true)
+                return (payload == nil ? errSecItemNotFound : errSecSuccess, payload)
+            },
+            update: { _, values in
+                guard payload != nil else { return errSecItemNotFound }
+                payload = (values as NSDictionary)[kSecValueData] as? Data
+                return errSecSuccess
+            },
+            add: { query in
+                let fields = query as NSDictionary
+                #expect(fields[kSecAttrSynchronizable] as? Bool == false)
+                #expect(fields[kSecAttrAccessible] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+                #expect(payload == nil)
+                payload = fields[kSecValueData] as? Data
+                return errSecSuccess
+            },
+            delete: { _ in
+                guard payload != nil else { return errSecItemNotFound }
+                payload = nil
+                return errSecSuccess
+            }
+        )
+        try checkRoundTrip(KeychainSessionStorage(service: service, items: items))
+    }
+
+    @Test func keychainFailuresAreNotTreatedAsMissingItems() {
+        let storage = KeychainSessionStorage(items: .init(
+            read: { _ in (errSecParam, nil) },
+            update: { _, _ in errSecNotAvailable },
+            add: { _ in Issue.record("Unexpected insert"); return errSecSuccess },
+            delete: { _ in errSecInteractionNotAllowed }
+        ))
+        typealias Failure = KeychainSessionStorage.StorageError
+        #expect(throws: Failure(operation: .read, status: errSecParam)) { try storage.read() }
+        #expect(throws: Failure(operation: .update, status: errSecNotAvailable)) { try storage.write(testCredential()) }
+        #expect(throws: Failure(operation: .delete, status: errSecInteractionNotAllowed)) { try storage.delete() }
+    }
+
+    @Test func keychainReadFailureCanBeRetried() async {
+        let defaults = TestDefaults()
+        defer { defaults.clear() }
+        let settings = defaults.makeSettings()
+        var unavailable = true
+        let storage = KeychainSessionStorage(items: .init(read: { _ in
+            (unavailable ? errSecNotAvailable : errSecItemNotFound, nil)
+        }))
+        let session = AuthSession(settings: settings, storage: storage)
+        await session.restore()
+        #expect(session.phase == .unavailable)
+        #expect(session.notice?.contains("Keychain") == true)
+        unavailable = false
+        await session.retryRestore()
+        #expect(session.phase == .signedOut)
+        #expect(session.notice == nil)
+    }
+
+    // Probe the host independently. An error from the storage under test must always fail the test.
+    private nonisolated static var canRunKeychainIntegration: Bool {
+        #if os(macOS)
+        if ProcessInfo.processInfo.environment["EVI_REQUIRE_KEYCHAIN"] == "1" { return true }
+        var probe: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: "Evi.Probe.\(UUID())"]
+        let status = SecItemCopyMatching(probe as CFDictionary, nil)
+        guard status == errSecParam || status == errSecNotAvailable else { return true }
+        probe[kSecUseDataProtectionKeychain as String] = true
+        return SecItemCopyMatching(probe as CFDictionary, nil) != errSecNotAvailable
+        #else
+        return true
+        #endif
+    }
+
+    @Test(.enabled(if: canRunKeychainIntegration, "Host Keychain unavailable. Set EVI_REQUIRE_KEYCHAIN=1 for release verification."))
+    func isolatedKeychainRoundTrip() throws {
         let storage = KeychainSessionStorage(service: "Evi.Tests.\(UUID().uuidString)")
         defer { try? storage.delete() }
-        #expect(try storage.read() == nil)
-        let saved = SessionCredential(token: "fixture-only-token", userID: UUID(), email: "fixture@example.com",
+        try checkRoundTrip(storage)
+    }
+
+    private func testCredential(token: String = "fixture-only-token") -> SessionCredential {
+        SessionCredential(token: token, userID: UUID(), email: "fixture@example.com",
             authURL: URL(string: "http://localhost:8081")!, serverURL: URL(string: "http://localhost:8080")!)
+    }
+
+    private func checkRoundTrip(_ storage: KeychainSessionStorage) throws {
+        #expect(try storage.read() == nil)
+        let saved = testCredential()
         try storage.write(saved)
         #expect(try storage.read() == saved)
-        try storage.write(saved)
-        #expect(try storage.read() == saved)
+        let replacement = testCredential(token: "fixture-replacement")
+        try storage.write(replacement)
+        #expect(try storage.read() == replacement)
         try storage.delete()
         #expect(try storage.read() == nil)
+        try storage.delete()
     }
 
 }
