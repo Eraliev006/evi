@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, eq, gt, sql } from "drizzle-orm";
-import { DbService, DbTransaction } from "../../db/db.service.js";
+import { DbService, type DbTransaction } from "../../db/db.service.js";
 import { sessions } from "../../db/schema/session.js";
 import type { NewSession, Session } from "../../db/schema/session.js";
 
@@ -29,20 +29,6 @@ export class SessionRepository {
     async findByTokenHash(tokenHash: string): Promise<Session | undefined> {
         const rows = await this.db.select().from(sessions)
             .where(eq(sessions.tokenHash, tokenHash));
-
-        return rows.at(0);
-    }
-
-    async tryTouchActive(tokenHash: string): Promise<Session | undefined> {
-        const rows = await this.db.update(sessions)
-            .set({ lastActivityAt: sql`now()` })
-            .where(and(
-                eq(sessions.tokenHash, tokenHash),
-                eq(sessions.isRevoked, false),
-                gt(sessions.expiresAt, sql`now()`),
-                gt(sessions.lastActivityAt, sql`now() - interval '7 days'`),
-            ))
-            .returning();
 
         return rows.at(0);
     }

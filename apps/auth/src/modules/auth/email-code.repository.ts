@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { DbService, DbTransaction } from "../../db/db.service.js";
+import { DbService, type DbTransaction } from "../../db/db.service.js";
 import { emailCodes } from "../../db/schema/index.js";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 

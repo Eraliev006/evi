@@ -21,7 +21,23 @@ export class AuthService {
         private readonly sessionRepository: SessionRepository,
     ) { }
 
+    // Bound expensive password hashing across addresses on this single-host deployment.
+    private readonly recentRequests: number[] = [];
+
+    private checkCapacity(): void {
+        const now = Date.now();
+        while (this.recentRequests.length && this.recentRequests[0] <= now - 60_000) {
+            this.recentRequests.shift();
+        }
+        if (this.recentRequests.length >= 20) {
+            const retryAfter = Math.ceil((this.recentRequests[0] + 60_000 - now) / 1000);
+            throw new HttpException({ message: "Too many login requests", retryAfter }, HttpStatus.TOO_MANY_REQUESTS);
+        }
+        this.recentRequests.push(now);
+    }
+
     async requestCode(email: string): Promise<ResponseCode> {
+        this.checkCapacity();
         const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
         const codeHash = await argon2.hash(code);
 
@@ -52,6 +68,7 @@ export class AuthService {
     }
 
     async verifyCode(code: string, email: string): Promise<VerifyCodeResponse> {
+        this.checkCapacity();
         const existed = await this.repository.findByEmail(email)
 
         if (!existed) {
