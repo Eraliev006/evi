@@ -1,5 +1,5 @@
-import { Injectable, OnApplicationShutdown } from "@nestjs/common";
-import { drizzle, NodePgDatabase } from "drizzle-orm/node-postgres";
+import { Injectable, Logger, type OnApplicationShutdown } from "@nestjs/common";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { config } from "../config.js";
 import { sql } from "drizzle-orm";
 import { Pool } from "pg"
@@ -11,7 +11,8 @@ export class DbService implements OnApplicationShutdown {
     private db: NodePgDatabase;
 
     constructor() {
-        this.pool = new Pool({connectionString: config.dbUrl});
+        this.pool = new Pool({ connectionString: config.dbUrl, connectionTimeoutMillis: 3000 });
+        this.pool.on("error", () => Logger.error("Idle database connection lost", "DbService"));
         this.db = drizzle({client: this.pool})
     }
     async onApplicationShutdown() {

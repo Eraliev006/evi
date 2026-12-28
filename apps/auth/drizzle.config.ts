@@ -1,7 +1,7 @@
 import {defineConfig} from "drizzle-kit";
 import {loadEnvFile} from "process";
 
-loadEnvFile();
+if (!process.env.DATABASE_URL) loadEnvFile();
 
 const url = process.env.DATABASE_URL;
 if (!url) {
